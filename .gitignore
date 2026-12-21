@@ -1,6 +1,8 @@
 node_modules
 .next
-.env
-.env.local
+.env*
+!.env.example
+.firebase/
 .DS_Store
 *.log
+*.tsbuildinfo

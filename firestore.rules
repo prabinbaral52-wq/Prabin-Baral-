@@ -2,111 +2,48 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() {
-      return request.auth != null;
-    }
-
-    function verified() {
-      return signedIn() && request.auth.token.email_verified == true;
-    }
-
-    function isAdmin() {
-      return verified() && request.auth.token.admin == true;
+    function verifiedAccount() {
+      return request.auth != null && request.auth.token.email_verified == true;
     }
 
     match /users/{userId} {
-      allow read: if isAdmin() || (verified() && request.auth.uid == userId);
-      allow create: if verified()
-        && request.auth.uid == userId
-        && request.resource.data.keys().hasOnly(['displayName', 'email', 'photoURL', 'createdAt'])
-        && request.resource.data.email == request.auth.token.email;
-      allow update: if verified()
-        && request.auth.uid == userId
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['displayName', 'photoURL', 'updatedAt']);
-      allow delete: if isAdmin();
+      allow get: if verifiedAccount() && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
     }
 
     match /applications/{applicationId} {
-      allow create: if verified()
-        && request.resource.data.applicantId == request.auth.uid
-        && request.resource.data.email == request.auth.token.email
-        && request.resource.data.status == 'Submitted'
-        && request.resource.data.submittedAt == request.time
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0
-        && request.resource.data.name.size() <= 100
-        && request.resource.data.researchInterests is string
-        && request.resource.data.researchInterests.size() <= 2000
-        && request.resource.data.skills is string
-        && request.resource.data.skills.size() <= 2000
-        && request.resource.data.motivation is string
-        && request.resource.data.motivation.size() <= 4000
-        && request.resource.data.keys().hasOnly([
-          'applicantId', 'name', 'email', 'researchInterests',
-          'skills', 'motivation', 'status', 'submittedAt'
-        ]);
-      allow read: if isAdmin()
-        || (verified() && resource.data.applicantId == request.auth.uid);
-      allow update: if isAdmin()
-        && request.resource.data.applicantId == resource.data.applicantId
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['status', 'reviewedAt', 'reviewedBy', 'reviewNotes'])
-        && request.resource.data.status in ['Submitted', 'Under Review', 'Approved', 'Declined']
-        && request.resource.data.reviewedBy == request.auth.uid
-        && request.resource.data.reviewNotes is string
-        && request.resource.data.reviewNotes.size() <= 2000;
-      allow delete: if isAdmin();
+      allow get: if verifiedAccount()
+        && resource.data.applicantUid == request.auth.uid;
+      allow list: if verifiedAccount()
+        && resource.data.applicantUid == request.auth.uid;
+      allow create, update, delete: if false;
     }
 
     match /members/{userId} {
-      allow read: if isAdmin() || (verified() && request.auth.uid == userId);
-      allow write: if isAdmin();
-    }
-
-    match /projects/{projectId} {
-      allow read: if resource.data.status == 'Published' || isAdmin();
-      allow write: if isAdmin();
-    }
-
-    match /resources/{resourceId} {
-      allow read: if resource.data.status == 'Published' || isAdmin();
-      allow write: if isAdmin();
-    }
-
-    match /announcements/{announcementId} {
-      allow read: if resource.data.status == 'Published' || isAdmin();
-      allow write: if isAdmin();
-    }
-
-    match /inquiries/{inquiryId} {
-      allow create: if verified()
-        && request.resource.data.email == request.auth.token.email
-        && request.resource.data.status == 'Submitted'
-        && request.resource.data.submittedAt == request.time
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0
-        && request.resource.data.name.size() <= 100
-        && request.resource.data.category in [
-          'General', 'Student', 'Research', 'Institutional'
-        ]
-        && request.resource.data.message is string
-        && request.resource.data.message.size() > 0
-        && request.resource.data.message.size() <= 4000
-        && request.resource.data.keys().hasOnly([
-          'name', 'email', 'category', 'message', 'status', 'submittedAt'
-        ]);
-      allow read, update, delete: if isAdmin();
+      allow get: if verifiedAccount()
+        && request.auth.uid == userId
+        && resource.data.status == 'Approved';
+      allow list, create, update, delete: if false;
     }
 
     match /adminSettings/{settingId} {
-      allow read: if isAdmin();
-      allow write: if false;
+      allow read, write: if false;
     }
 
     match /auditLogs/{logId} {
-      allow read: if isAdmin();
-      allow write: if false;
+      allow read, write: if false;
+    }
+
+    match /applicationControls/{userId} {
+      allow read, write: if false;
+    }
+
+    match /rateLimits/{limitId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
