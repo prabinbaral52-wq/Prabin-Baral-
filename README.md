@@ -118,8 +118,10 @@ npm audit
 
 - Public pages and SEO routes from PR #1 are preserved.
 - Google sign-in, session-cookie verification, server-side email allowlisting, Firestore-backed application storage/status, server review/member approval, admin dashboard counts/search, audit entries, Firestore rules, and emulator tests are implemented in code.
+- Local validation: Firebase Authentication and Firestore Emulator Suite tests passed **15/15 locally in Termux** after Java was installed. This does not establish that GitHub Actions or production has passed.
 - Firebase project, Google provider, administrator email, production Admin credentials, and Vercel configuration remain to be supplied by the owner. Authentication and membership will not work against a real project until configured.
-- The Emulator Suite test was attempted in the current environment but could not start because the Firestore emulator binary download was blocked by the network proxy (HTTP 403). Emulator tests are present but are **not reported as passed** here.
 - Email notifications are not configured or sent. The server-side interface is preparatory only.
-- No independent guardian-consent workflow exists because no research-participation or publication feature is implemented.
+- No independent guardian-consent workflow exists because no research-participation or publication feature is implemented. Membership application acknowledgement is not research consent. Future research involving minors requires an appropriate permission and assent process.
 - Firebase Rules are not deployed to any project. Vercel deployment, production smoke testing, rate-limit load testing, and accessibility/browser testing have not been verified.
+- Production launch requires reviewing the Firebase project and administrator identity, configuring production-only environment variables, deploying and verifying Firestore rules and indexes, and completing authenticated and unauthenticated smoke tests.
+- Data retention, deletion procedures, and the responsible privacy contact still require an explicit owner/institutional decision before collecting real membership applications.
