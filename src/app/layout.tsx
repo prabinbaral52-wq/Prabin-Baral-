@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -8,36 +9,76 @@ export const metadata: Metadata = {
   },
   description: 'Personal research website of Prabin Baral, Student Researcher at Vinayak Siddha College, Nepal. Central initiative: Field Research & Scientific Inquiry Club (FRSIC).',
   keywords: ['Prabin Baral', 'FRSIC', 'Field Research', 'Scientific Inquiry', 'Nepal', 'Student Researcher'],
+  openGraph: {
+    title: 'Prabin Baral | Student Researcher',
+    description: 'Exploring field research and scientific inquiry through the proposed FRSIC initiative.',
+    type: 'website',
+    locale: 'en_NP',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'Prabin Baral | Student Researcher',
+    description: 'Exploring field research and scientific inquiry through the proposed FRSIC initiative.',
+  },
+  ...(process.env.NEXT_PUBLIC_SITE_URL
+    ? { alternates: { canonical: process.env.NEXT_PUBLIC_SITE_URL } }
+    : {}),
 };
+
+const navigation = [
+  { href: '/', label: 'Home' },
+  { href: '/about', label: 'About' },
+  { href: '/frsic', label: 'FRSIC' },
+  { href: '/projects', label: 'Projects' },
+  { href: '/resources', label: 'Resources' },
+  { href: '/updates', label: 'Updates' },
+  { href: '/contact', label: 'Contact' },
+];
 
 export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const personSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'Person',
+    name: 'Prabin Baral',
+    jobTitle: 'Student Researcher',
+    affiliation: {
+      '@type': 'EducationalOrganization',
+      name: 'Vinayak Siddha College',
+      address: { '@type': 'PostalAddress', addressCountry: 'NP' },
+    },
+    description: 'Student researcher exploring field research and scientific inquiry in Nepal.',
+  };
+
   return (
     <html lang="en">
       <body className="min-h-screen flex flex-col">
-        <header className="border-b border-champagne-gold/30 bg-warm-white/95 backdrop-blur sticky top-0 z-50">
-          <nav className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
-            <a href="/" className="text-xl font-serif font-semibold text-deep-navy">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(personSchema) }}
+        />
+        <header className="sticky top-0 z-50 border-b border-champagne-gold/30 bg-warm-white/95 backdrop-blur">
+          <nav aria-label="Main navigation" className="site-container flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <Link href="/" className="w-fit font-serif text-xl font-semibold text-deep-navy">
               Prabin Baral
-            </a>
-            <div className="hidden md:flex gap-6 text-sm font-medium">
-              <a href="/about" className="hover:text-champagne-gold transition-colors">About</a>
-              <a href="/frsic" className="hover:text-champagne-gold transition-colors">FRSIC</a>
-              <a href="/projects" className="hover:text-champagne-gold transition-colors">Projects</a>
-              <a href="/resources" className="hover:text-champagne-gold transition-colors">Resources</a>
-              <a href="/updates" className="hover:text-champagne-gold transition-colors">Updates</a>
-              <a href="/contact" className="hover:text-champagne-gold transition-colors">Contact</a>
+            </Link>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
+              {navigation.map((item) => (
+                <Link key={item.href} href={item.href} className="nav-link">
+                  {item.label}
+                </Link>
+              ))}
             </div>
           </nav>
         </header>
         <main className="flex-1">{children}</main>
         <footer className="border-t border-champagne-gold/30 bg-ivory mt-auto">
-          <div className="max-w-6xl mx-auto px-4 py-8 text-sm text-charcoal/80">
-            <p>&copy; {new Date().getFullYear()} Prabin Baral. Student Researcher. All rights reserved.</p>
-            <p className="mt-1">Field Research & Scientific Inquiry Club (FRSIC) — Proposed initiative at Vinayak Siddha College, Nepal.</p>
+          <div className="site-container py-8 text-sm text-charcoal/80">
+            <p>&copy; {new Date().getFullYear()} Prabin Baral · Student Researcher</p>
+            <p className="mt-2">Field Research & Scientific Inquiry Club (FRSIC) is a proposed initiative. Formal approval and advisory arrangements are not confirmed.</p>
           </div>
         </footer>
       </body>

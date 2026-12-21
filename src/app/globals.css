@@ -6,19 +6,53 @@
   html {
     @apply scroll-smooth;
   }
+
   body {
     @apply bg-warm-white text-charcoal antialiased;
+  }
+
+  a {
+    @apply underline-offset-4;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-champagne-gold ring-offset-2 ring-offset-warm-white;
+  }
+
+  ::selection {
+    @apply bg-deep-navy text-warm-white;
   }
 }
 
 @layer components {
   .btn-primary {
-    @apply inline-flex items-center justify-center px-6 py-3 rounded-md bg-deep-navy text-warm-white font-medium hover:bg-opacity-90 transition-colors focus:outline-none focus:ring-2 focus:ring-champagne-gold focus:ring-offset-2;
+    @apply inline-flex items-center justify-center rounded-md bg-deep-navy px-6 py-3 font-medium text-warm-white transition-colors hover:bg-deep-navy/90;
   }
+
   .btn-secondary {
-    @apply inline-flex items-center justify-center px-6 py-3 rounded-md border border-champagne-gold text-deep-navy font-medium hover:bg-ivory transition-colors;
+    @apply inline-flex items-center justify-center rounded-md border border-champagne-gold px-6 py-3 font-medium text-deep-navy transition-colors hover:bg-ivory;
   }
+
   .card {
-    @apply bg-ivory rounded-lg shadow-sm p-6 border border-champagne-gold/20;
+    @apply rounded-lg border border-champagne-gold/20 bg-ivory p-6 shadow-sm;
+  }
+
+  .site-container {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .nav-link {
+    @apply rounded-sm text-charcoal transition-colors hover:text-deep-navy;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
