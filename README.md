@@ -114,6 +114,57 @@ npm audit
 
 `npm run test` executes schema-validation unit tests. `npm run test:emulator` starts Auth and Firestore emulators, then runs tests for unauthenticated denial, owner-only reads, cross-applicant denial, client write denial (including forged claims), expired/revoked sessions, server validation, duplicate/rate-limited submissions, self-approval denial, non-admin dashboard denial, and authorized administrator approval/audit/member creation.
 
+## Production deployment checklist
+
+This checklist prepares the application for a future production deployment. It does not mean production has been configured, deployed, or verified.
+
+### 1. Pre-deployment review
+
+- [ ] Confirm the intended production Firebase project and Vercel project with the project owner.
+- [ ] Review the current authentication, authorization, Firestore rules, and API protections.
+- [ ] Confirm the institution-approved privacy contact, data retention period, and deletion procedure before accepting real membership applications.
+- [ ] Keep development, emulator, preview, and production environments separate.
+
+### 2. Vercel configuration
+
+- [ ] Import the correct GitHub repository into Vercel.
+- [ ] Confirm Next.js is detected as the framework.
+- [ ] Use the repository's standard install and build commands; do not add a custom build command without a demonstrated requirement.
+- [ ] Configure production environment variables using Vercel's encrypted environment settings.
+- [ ] Set `NEXT_PUBLIC_SITE_URL` to the verified production URL.
+- [ ] Never expose Firebase Admin credentials or the administrator allowlist through `NEXT_PUBLIC_*` variables.
+- [ ] Do not configure emulator host variables in production.
+
+### 3. Firebase production configuration
+
+- [ ] Confirm the production Firebase project and registered Web App.
+- [ ] Enable Google Authentication and configure authorized domains.
+- [ ] Create and verify the production Firestore database.
+- [ ] Configure Firebase Admin using a supported workload identity or securely stored server-side credentials.
+- [ ] Set the exact verified administrator email in `ADMIN_EMAIL_ALLOWLIST`.
+- [ ] Review Firestore rules and required indexes against the production project before deployment.
+- [ ] Run the emulator test suite before deploying rules.
+
+### 4. Deployment verification
+
+- [ ] Confirm the intended Git commit and successful CI checks.
+- [ ] Deploy first to a controlled preview or staging environment where possible.
+- [ ] Verify public pages, assets, sitemap, and robots routes.
+- [ ] Verify Google sign-in, verified-email enforcement, session creation, and logout.
+- [ ] Verify an applicant can access only their own application.
+- [ ] Verify an unauthorized account cannot access administrator routes.
+- [ ] Verify an authorized administrator can review applications and that audit entries are recorded.
+- [ ] Check server logs for unexpected errors without recording secrets or unnecessary personal data.
+- [ ] Confirm rate limiting and monitoring are appropriate for the expected traffic.
+
+### 5. Rollback and launch decision
+
+- [ ] Document how to return to the last known-good Vercel deployment.
+- [ ] Document who is authorized to manage Firebase configuration and production access.
+- [ ] Keep a record of the deployed application commit and Firestore rules version.
+- [ ] Do not accept real membership applications until privacy, security, and operational checks are approved.
+- [ ] Record unresolved issues and obtain explicit owner/institutional approval before public launch.
+
 ## Status and limitations
 
 - Public pages and SEO routes from PR #1 are preserved.
