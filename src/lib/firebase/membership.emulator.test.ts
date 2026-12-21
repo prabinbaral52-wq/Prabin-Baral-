@@ -317,10 +317,14 @@ describe('FRSIC Firebase membership and authorization', () => {
   it('rejects a revoked session instead of treating it as an active login', async () => {
     const account = await createGoogleAccount('revoked@example.test');
     await getAdminAuth().revokeRefreshTokens(account.uid);
+    // Auth emulator revocation uses second resolution. A same-second check can
+    // still accept the session cookie; wait so tokensValidAfterTime is earlier.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
     const response = await getOwnApplicationRoute(
       apiRequest('/api/membership/applications', 'GET', account.sessionCookie),
     );
     expect(response.status).toBe(401);
+    expect((await response.json()).code).toBe('INVALID_SESSION');
   });
 
   it('rejects invalid application data on the server', async () => {
