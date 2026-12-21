@@ -25,7 +25,7 @@ import {
   POST as submitApplicationRoute,
 } from '../../app/api/membership/applications/route';
 import { GET as getMemberRoute } from '../../app/api/membership/member/route';
-import { getAdminPageUser } from '../server/auth';
+import { getAdminPageUser, SESSION_COOKIE_NAME } from '../server/auth';
 
 const projectId = 'demo-frsic-membership';
 const emulatorUrl = 'http://127.0.0.1:9099';
@@ -52,8 +52,37 @@ function nextUid(prefix: string) {
   return `${prefix}-${sequence}`;
 }
 
+function extractSessionCookie(setCookieHeader: string): string {
+  const pair = setCookieHeader.split(';')[0]?.trim() ?? '';
+  const prefix = `${SESSION_COOKIE_NAME}=`;
+  if (!pair.startsWith(prefix)) {
+    throw new Error(`Session cookie was not issued as ${SESSION_COOKIE_NAME}.`);
+  }
+  try {
+    return decodeURIComponent(pair.slice(prefix.length));
+  } catch {
+    throw new Error('Session cookie value could not be decoded.');
+  }
+}
+
 async function createGoogleAccount(email: string, prefix = 'applicant'): Promise<TestAccount> {
   const uid = nextUid(prefix);
+  const adminAuth = getAdminAuth();
+  // Client-only Google sign-in in the Auth emulator is accepted for token
+  // verification, but it does not create a durable account that Admin
+  // management APIs (revokeRefreshTokens, setCustomUserClaims, getUser)
+  // can see. Register the account in the same emulator project first.
+  try {
+    await adminAuth.getUser(uid);
+  } catch {
+    await adminAuth.createUser({
+      uid,
+      email,
+      emailVerified: true,
+      displayName: `Test ${prefix}`,
+    });
+  }
+
   const app = initializeApp(
     {
       apiKey: 'fake-api-key',
@@ -75,6 +104,14 @@ async function createGoogleAccount(email: string, prefix = 'applicant'): Promise
     name: `Test ${prefix}`,
   }));
   const credentialResult = await signInWithCredential(auth, credential);
+  if (credentialResult.user.uid !== uid) {
+    throw new Error(`Google emulator sign-in used ${credentialResult.user.uid} instead of registered uid ${uid}.`);
+  }
+  const registered = await adminAuth.getUser(uid);
+  if (registered.email?.toLowerCase() !== email.toLowerCase()) {
+    throw new Error(`Admin-visible user email mismatch for ${uid}.`);
+  }
+
   const idToken = await credentialResult.user.getIdToken(true);
   const response = await createSession(
     new Request('http://localhost:3000/api/auth/session', {
@@ -87,11 +124,17 @@ async function createGoogleAccount(email: string, prefix = 'applicant'): Promise
       body: JSON.stringify({ idToken }),
     }),
   );
-  const cookie = response.headers.get('set-cookie')?.split(';')[0];
-  if (!response.ok || !cookie) {
+  const setCookie = response.headers.get('set-cookie');
+  if (!response.ok || !setCookie) {
     throw new Error(`Test sign-in failed (${response.status}): ${await response.text()}`);
   }
-  return { uid, email, auth, idToken, sessionCookie: cookie };
+  return {
+    uid,
+    email,
+    auth,
+    idToken,
+    sessionCookie: extractSessionCookie(setCookie),
+  };
 }
 
 function apiRequest(
@@ -105,7 +148,7 @@ function apiRequest(
     origin: 'http://localhost:3000',
     'x-forwarded-for': address,
   });
-  if (cookie) headers.set('cookie', cookie);
+  if (cookie) headers.set('cookie', `${SESSION_COOKIE_NAME}=${cookie}`);
   if (body !== undefined) headers.set('content-type', 'application/json');
   return new Request(`http://localhost:3000${path}`, {
     method,
@@ -164,7 +207,7 @@ describe('FRSIC Firebase membership and authorization', () => {
     ).rejects.toMatchObject({ code: 'permission-denied' });
   });
 
-  it('allows an applicant to read their own application, but not another applicant’s', async () => {
+  it('allows an applicant to read their own application, but not another applicant\u2019s', async () => {
     await rulesEnvironment.withSecurityRulesDisabled(async (context) => {
       await setDoc(doc(context.firestore(), 'applications', 'FRSIC-owner'), {
         applicantUid: 'owner',
@@ -300,7 +343,7 @@ describe('FRSIC Firebase membership and authorization', () => {
     const response = await applyAs(applicant);
     expect(response.status).toBe(201);
     const { application } = await response.json();
-    expect(application.referenceId).toMatch(/^FRSIC-\d{4}-[A-F0-9]{10}$/);
+    expect(application.referenceId).toMatch(/^FRSIC-\\d{4}-[A-F0-9]{10}$/);
     expect(application.status).toBe('Submitted');
 
     const duplicate = await applyAs(applicant);
@@ -374,13 +417,14 @@ describe('FRSIC Firebase membership and authorization', () => {
         body: JSON.stringify({ idToken: freshToken }),
       }),
     );
-    const cookie = newSession.headers.get('set-cookie')?.split(';')[0];
-    expect(cookie).toBeTruthy();
+    const setCookie = newSession.headers.get('set-cookie');
+    expect(setCookie).toBeTruthy();
+    const cookie = extractSessionCookie(setCookie!);
     const response = await getAdminApplications(
       apiRequest('/api/admin/applications', 'GET', cookie),
     );
     expect(response.status).toBe(403);
-    await expect(getAdminPageUser(cookie!)).resolves.toBeNull();
+    await expect(getAdminPageUser(cookie)).resolves.toBeNull();
   });
 
   it('allows an allowlisted verified administrator to review, create membership, and audit the action', async () => {
