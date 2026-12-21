@@ -7,6 +7,7 @@ on:
       - main
       - pr2-secure-membership
       - pr3-firebase-production-readiness
+      - pr4-firebase-production-readiness
 
 permissions:
   contents: read
