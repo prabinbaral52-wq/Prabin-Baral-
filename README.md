@@ -1,78 +1,125 @@
 # Prabin Baral — Personal Research Website
 
-A responsive academic profile for Prabin Baral, Student Researcher affiliated with Vinayak Siddha College, Nepal. Its central initiative, the Field Research & Scientific Inquiry Club (FRSIC), is explicitly presented as proposed and not formally approved.
+Responsive Next.js personal research website for Prabin Baral and the proposed Field Research & Scientific Inquiry Club (FRSIC). The public profile routes remain server-rendered/static; Firebase is used only by the sign-in and membership platform.
 
 ## Architecture
 
-- **Public application:** Next.js 16 App Router, React 19, TypeScript, and Tailwind CSS; public pages render on the server.
-- **Private workflows (planned):** Firebase Authentication for Google identity, Firebase Admin SDK on trusted server routes, and Cloud Firestore with custom-claim authorization plus restrictive Firestore Rules.
-- **Notifications (planned):** server-side email provider; credentials must never be exposed to browser code.
-- **Hosting (planned):** Vercel. Canonical host and sitemap URLs come from `NEXT_PUBLIC_SITE_URL`.
+- **Public site:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS.
+- **Browser authentication:** Firebase Authentication Google provider. Browser Firebase configuration is read only from `NEXT_PUBLIC_FIREBASE_*`.
+- **Server authentication and data:** Next.js Node.js route handlers verify Firebase ID tokens and HTTP-only Firebase session cookies with Firebase Admin, then access Cloud Firestore.
+- **Administrator authorization:** every protected server request checks a verified Google email against the server-only `ADMIN_EMAIL_ALLOWLIST`. No role is read from the browser or a user profile. Custom admin claims are not used. Admin SDK calls bypass Firestore Rules, so each privileged route performs its own server authorization.
+- **Local integration tests:** Firebase Authentication and Firestore Emulator Suite plus `@firebase/rules-unit-testing` and Vitest.
+- **Hosting:** Vercel is a supported target but is not configured or verified by this repository.
 
-### Current folder structure
+## Routes
 
-```text
-src/app/
-  about/page.tsx
-  contact/page.tsx
-  frsic/page.tsx
-  projects/page.tsx
-  resources/page.tsx
-  updates/page.tsx
-  layout.tsx
-  page.tsx
-  robots.ts
-  sitemap.ts
-firestore.rules
-```
+| Route | Purpose | Access |
+| --- | --- | --- |
+| `/`, `/about`, `/frsic`, `/projects`, `/resources`, `/updates`, `/contact` | Existing public pages | Public |
+| `/membership` | Membership information and privacy notice | Public |
+| `/membership/apply` | Application form | Verified Google session required to submit |
+| `/membership/status` | The signed-in applicant's own status | Verified Google session |
+| `/member` | Approved membership confirmation | Verified Google session and server-confirmed approval |
+| `/admin` | Search, application counts/details, review actions | Verified Google session whose email is on the server allowlist |
+| `/api/auth/session` | Create/revoke an HTTP-only session cookie and check session state | Same-origin POST/DELETE; session verification for GET |
+| `/api/membership/applications` | Submit/read the current user's application | Verified session |
+| `/api/membership/member` | Read current user's approved membership | Verified session and approved membership |
+| `/api/admin/applications` | Application counts/search | Verified administrator |
+| `/api/admin/applications/{referenceId}/review` | Review a single application | Verified administrator, same-origin POST |
 
-## Data model for the planned private platform
+Unauthenticated or non-allowlisted users cannot render `/admin` or retrieve its data. The API independently authorizes every request; hiding links or client UI is not a security boundary.
 
-All user-owned records use the Firebase Authentication UID as the user identity; never use a typed email as proof of identity or authorization.
+## Firebase data model
 
-| Collection | Intended document identity and purpose |
+All account ownership is keyed by Firebase Authentication UID.
+
+| Collection | Purpose |
 | --- | --- |
-| `users/{uid}` | Account profile fields only; users may read their own profile. |
-| `applications/{applicationId}` | Applicant UID, limited application details, status (`Submitted`, `Under Review`, `Approved`, `Declined`), review metadata. Private to applicant and authorized administrators. |
-| `members/{uid}` | Approved membership and account state; created only after an administrator approves. |
-| `projects/{projectId}` | Research project description, status, team, documentation, verified outcomes. |
-| `resources/{resourceId}` | Resource content and citation/permission metadata. |
-| `announcements/{announcementId}` | Public updates and publication status. |
-| `inquiries/{inquiryId}` | Inquiry category, contact details, status, and response tracking. |
-| `adminSettings/{settingId}` | Server-maintained administrative configuration; no client writes. |
-| `auditLogs/{logId}` | Server-generated administrator-action records; no client writes. |
+| `users/{uid}` | Minimal Google profile and sign-in timestamps. No role field. |
+| `applications/{referenceId}` | Applicant UID, verified sign-in email, application fields, status, and review timestamps/UID. |
+| `members/{uid}` | Server-created only after an administrator approves the application. |
+| `adminSettings/{settingId}` | Reserved for future server-only settings; no client access. |
+| `auditLogs/{logId}` | Server-created administrator action records. |
+| `applicationControls/{uid}` | Server-only pointer to the user's current application; prevents concurrent duplicate active submissions. |
+| `rateLimits/{hashedKey}` | Server-only shared Firestore counters for authenticated session creation, applications, and review actions. Keys are hashes, not raw email or IP addresses. |
 
-`firestore.rules` is a restrictive starting ruleset, not a substitute for server authorization. Admin SDK calls bypass Firestore Rules, so every future server route must verify the Firebase ID token, verified email, and server-controlled administrator allowlist before privileged actions. The `admin` custom claim must only be granted by a trusted server process after verifying the configured Google account. Deploy rules alongside backend implementation and test them in the Firebase Emulator before enabling data access.
+Application states are `Submitted`, `Under Review`, `Approved`, and `Declined`. A server transaction updates the application, creates/removes the member record as appropriate, and writes an audit entry. Approved or declined applications are terminal in this release; a declined user may submit a new application after the per-account cooldown. Application search covers name, school/college, verified email, and reference ID. The dashboard loads counts for all records and the newest 100 applications; each search field returns up to 50 prefix matches.
 
-## Environment configuration for future backend work
+## Security behavior
 
-No Firebase or email integration is currently wired into the application. Before implementing those features, configure and validate:
+- Google sign-in produces a Firebase ID token. The server verifies its signature/revocation state, Google provider, verified email, and recent authentication before issuing a five-day HTTP-only, `SameSite=Lax` session cookie.
+- Mutating session, application, and review requests require a same-origin `Origin` header. JSON bodies are streamed with size limits (16 KiB for applications; smaller for session/review).
+- The server derives applicant UID and email from the verified session; neither is accepted from submitted form data.
+- Application data is schema-validated with strict Zod schemas. The server generates reference IDs; one active application per UID is enforced transactionally.
+- Firestore Rules permit verified applicants to read only their own application/profile and approved member record. **All browser writes are denied**, including administrator writes; privileged changes use Admin SDK only behind server authorization.
+- Rate limiting uses atomic Firestore transactions shared across server instances: 10 verified session-cookie issuances per UID per 10 minutes, 3 application submissions per UID per 24 hours, and 120 administrator review attempts per UID per hour. This does not provide IP-based throttling or stop account farms; Firebase Auth abuse protections and production monitoring remain necessary.
+- No citizenship IDs, home addresses, passwords, or document uploads are collected.
+- The application is used only for membership review, not research or publication. It is not consent to participate in research. This platform does not collect research data or implement a research-consent workflow; separate parent/guardian permission and age-appropriate student assent must be designed and obtained before any future research participation or publication involving minors.
+- No email provider is configured. `src/lib/server/notifications.ts` defines a server-only interface only; it is not called and sends nothing.
 
-- Public Firebase web configuration (`NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID` and any enabled storage fields).
-- Server-only Firebase Admin credentials (`FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY` or the hosting platform's supported service identity).
-- A server-side administrator allowlist containing the explicitly verified Google email address; do not use client-submitted email or roles.
-- Server-only mail provider credentials, sender identity, and administrator notification recipient.
-- `NEXT_PUBLIC_SITE_URL` with the deployed HTTPS origin for canonical metadata and sitemap generation.
+`firestore.rules` is configured in `firebase.json`. Firebase Admin bypasses these rules; server authorization checks are therefore mandatory. `adminSettings` and `auditLogs` remain inaccessible from browser SDKs. Emulator tests are the required check before deploying rules.
 
-Do not commit real credentials. Use local environment files excluded by `.gitignore` and Vercel environment settings for deployment.
+## Environment variables
 
-## Run locally
+Copy `.env.example` to `.env.local` for local work. It contains placeholders, not working credentials.
+
+| Variable | Use | Exposure |
+| --- | --- | --- |
+| `NEXT_PUBLIC_FIREBASE_API_KEY` | Firebase web app config | Browser-safe Firebase identifier |
+| `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | Firebase web app config | Browser |
+| `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | Firebase web app config | Browser |
+| `NEXT_PUBLIC_FIREBASE_APP_ID` | Firebase web app config | Browser |
+| `FIREBASE_ADMIN_PROJECT_ID` | Server Admin SDK project | Server only |
+| `FIREBASE_ADMIN_CLIENT_EMAIL` | Service account identity for local/server credentials | Server only |
+| `FIREBASE_ADMIN_PRIVATE_KEY` | Service account private key; preserve/translate escaped newlines | Server secret |
+| `FIREBASE_ADMIN_USE_APPLICATION_DEFAULT` | Opt into a hosting-provided Google workload identity instead of a key | Server only |
+| `ADMIN_EMAIL_ALLOWLIST` | Comma-separated explicitly authorized Google emails | Server only; use verified accounts |
+| `NEXT_PUBLIC_SITE_URL` | Existing canonical URL and sitemap origin | Browser/public URL |
+
+Never put service-account fields or the administrator allowlist in a `NEXT_PUBLIC_*` variable or commit real secrets. In production, remove emulator host variables and use Vercel's encrypted environment settings or a supported Google workload identity. No administrator email, production Firebase project, or deployment is configured by this change.
+
+## Create a Firebase development project
+
+1. Create a dedicated Firebase project for development; do not use production for local tests.
+2. Register a Web App and copy its API key, auth domain, project ID, and app ID into `.env.local`.
+3. In Firebase Console, enable **Authentication → Google** and create a Cloud Firestore database. Add the exact verified administrator Google email to `ADMIN_EMAIL_ALLOWLIST`.
+4. Configure server-only Firebase Admin credentials locally (or use Google Application Default Credentials and set `FIREBASE_ADMIN_USE_APPLICATION_DEFAULT=true`). Keep the service-account key outside the repository.
+5. To use the emulators, use the demo project ID and local-only settings in a separate `.env.local`:
+
+   ```dotenv
+   NEXT_PUBLIC_FIREBASE_API_KEY=fake-api-key
+   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=demo-frsic-membership.firebaseapp.com
+   NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-frsic-membership
+   NEXT_PUBLIC_FIREBASE_APP_ID=demo-frsic-membership-test-app
+   FIREBASE_ADMIN_PROJECT_ID=demo-frsic-membership
+   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
+   FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
+   ADMIN_EMAIL_ALLOWLIST=admin@example.test
+   ```
+
+   Start `npm run emulators` in one terminal and `npm run dev` in another. Emulator host variables must be present in the Next.js server process. The emulator test command sets its own demo project and emulator hosts.
+6. To deploy, configure real project settings and server secrets in the hosting environment, deploy `firestore.rules`, then run the test suite against the Emulator Suite before enabling the application. Do not deploy from this branch without reviewing the target project and credentials.
+
+## Development and validation
 
 ```bash
 npm install
 npm run dev
+npm run lint
+npm run test
+npm run test:emulator
+npm run build
+npm audit
 ```
 
-## Development status and roadmap
+`npm run test` executes schema-validation unit tests. `npm run test:emulator` starts Auth and Firestore emulators, then runs tests for unauthenticated denial, owner-only reads, cross-applicant denial, client write denial (including forged claims), expired/revoked sessions, server validation, duplicate/rate-limited submissions, self-approval denial, non-admin dashboard denial, and authorized administrator approval/audit/member creation.
 
-1. **Public design and responsive pages — implemented:** home, about, FRSIC, projects, resources, updates, and contact-information routes; responsive navigation; keyboard focus treatment; reduced-motion support; person structured data; robots and sitemap routes.
-2. **Profile and FRSIC content — implemented:** proposed/confirmed distinctions, ethical research language, and no fabricated qualifications or outcomes.
-3. **Project and resource management — not implemented:** current directory pages are editorial/static; no administrator publishing tools exist.
-4. **Firebase Authentication — not implemented.**
-5. **Membership applications and tracking — not implemented.**
-6. **Administrator dashboard and account management — not implemented.**
-7. **Email notifications and inquiry processing — not implemented.**
-8. **Security testing and deployment — pending:** Firestore rules have not been emulator-tested; no production Firebase project or Vercel configuration was supplied.
-9. **SEO/performance — partially implemented:** page metadata, Open Graph, Person JSON-LD, `robots.txt`, and `sitemap.xml` are provided. Set `NEXT_PUBLIC_SITE_URL` before deployment. An FRSIC Organization schema is intentionally omitted because formal approval/establishment is unconfirmed.
+## Status and limitations
 
-The public contact page does not display a form because a verified destination and secure submission backend are not configured. Likewise, this site does not accept membership applications or claim membership status.
+- Public pages and SEO routes from PR #1 are preserved.
+- Google sign-in, session-cookie verification, server-side email allowlisting, Firestore-backed application storage/status, server review/member approval, admin dashboard counts/search, audit entries, Firestore rules, and emulator tests are implemented in code.
+- Firebase project, Google provider, administrator email, production Admin credentials, and Vercel configuration remain to be supplied by the owner. Authentication and membership will not work against a real project until configured.
+- The Emulator Suite test was attempted in the current environment but could not start because the Firestore emulator binary download was blocked by the network proxy (HTTP 403). Emulator tests are present but are **not reported as passed** here.
+- Email notifications are not configured or sent. The server-side interface is preparatory only.
+- No independent guardian-consent workflow exists because no research-participation or publication feature is implemented.
+- Firebase Rules are not deployed to any project. Vercel deployment, production smoke testing, rate-limit load testing, and accessibility/browser testing have not been verified.

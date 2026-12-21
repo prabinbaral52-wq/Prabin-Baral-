@@ -6,28 +6,43 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "vitest run --exclude '**/*.emulator.test.ts'",
+    "test:emulator": "firebase emulators:exec --project demo-frsic-membership --only auth,firestore \"vitest run src/lib/firebase/membership.emulator.test.ts\"",
+    "emulators": "firebase emulators:start --project demo-frsic-membership --only auth,firestore"
   },
   "dependencies": {
+    "firebase": "^13.0.0",
+    "firebase-admin": "^14.7.0",
     "next": "^16.5.3",
     "react": "^19.2.9",
     "react-dom": "^19.2.9",
     "tailwindcss": "^3.4.7",
-    "@tailwindcss/typography": "^0.5.20"
+    "@tailwindcss/typography": "^0.5.20",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^20.14.10",
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "typescript": "^5.5.3",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
+    "firebase-tools": "16.0.1",
     "postcss": "^8.5.35",
-    "autoprefixer": "^10.4.19"
+    "autoprefixer": "^10.4.19",
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "@tailwindcss/typography": {
       "postcss-selector-parser": "^6.1.6"
+    },
+    "archiver-utils": {
+      "glob": "^14.0.6"
+    },
+    "exegesis": {
+      "glob": "^14.0.6"
     }
   }
 }
