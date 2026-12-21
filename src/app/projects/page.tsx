@@ -5,28 +5,40 @@ export const metadata = {
 const projects = [
   {
     title: 'From Curriculum to Classroom',
+    fullTitle: "From Curriculum to Classroom: Investigating the Development of Scientific Inquiry and Research Competencies in Nepal's Secondary Schools.",
     status: 'Proposed',
     problem: 'Limited documented understanding of how scientific inquiry competencies develop in Nepal secondary classrooms.',
-    objectives: 'Map existing practices; identify opportunities for structured inquiry experiences.',
-    methodology: 'Literature review and proposed classroom observations (not yet started).',
+    objectives: 'Explore how inquiry competencies are understood and identify opportunities for structured inquiry experiences.',
+    methodology: 'A methodology has not been finalized. Any future literature review or classroom research would require a protocol and relevant permissions before work begins.',
+    team: 'No project team has been confirmed.',
+    documentation: 'No protocol or study documentation is currently published.',
+    outcomes: 'No findings or outcomes; research has not begun.',
   },
 ];
 
 export default function ProjectsPage() {
   return (
-    <div className="max-w-4xl mx-auto px-4 py-12">
-      <h1 className="text-4xl font-serif text-deep-navy mb-8">Research Projects</h1>
-      <p className="mb-8 text-charcoal/80">All projects are currently in proposed or early planning stages. No completed or published studies are listed.</p>
+    <div className="site-container max-w-4xl py-12 sm:py-16">
+      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-champagne-gold">Research directory</p>
+      <h1 className="mb-5 font-serif text-4xl text-deep-navy sm:text-5xl">Projects</h1>
+      <p className="mb-8 leading-relaxed text-charcoal/80">Project status is stated plainly. No completed or published studies are listed unless outcomes are verified and documentation is available.</p>
       <div className="space-y-6">
         {projects.map((p) => (
-          <article key={p.title} className="card">
-            <div className="flex justify-between items-start mb-3">
-              <h2 className="text-xl font-serif text-deep-navy">{p.title}</h2>
-              <span className="text-xs px-2 py-1 bg-champagne-gold/20 text-deep-navy rounded">{p.status}</span>
+          <article key={p.title} className="card sm:p-8">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="mb-2 text-sm font-medium text-champagne-gold">{p.title}</p>
+                <h2 className="max-w-2xl font-serif text-2xl leading-snug text-deep-navy">{p.fullTitle}</h2>
+              </div>
+              <span className="rounded-full border border-champagne-gold/60 px-3 py-1 text-xs font-semibold text-deep-navy">{p.status}</span>
             </div>
-            <p className="text-sm mb-2"><strong>Problem:</strong> {p.problem}</p>
-            <p className="text-sm mb-2"><strong>Objectives:</strong> {p.objectives}</p>
-            <p className="text-sm"><strong>Methodology:</strong> {p.methodology}</p>
+            <dl className="space-y-4 text-sm leading-relaxed">
+              <div><dt className="font-semibold text-deep-navy">Research problem</dt><dd>{p.problem}</dd></div>
+              <div><dt className="font-semibold text-deep-navy">Objectives</dt><dd>{p.objectives}</dd></div>
+              <div><dt className="font-semibold text-deep-navy">Methodology</dt><dd>{p.methodology}</dd></div>
+              <div><dt className="font-semibold text-deep-navy">Team</dt><dd>{p.team}</dd></div>
+              <div><dt className="font-semibold text-deep-navy">Documentation &amp; outcomes</dt><dd>{p.documentation} {p.outcomes}</dd></div>
+            </dl>
           </article>
         ))}
       </div>

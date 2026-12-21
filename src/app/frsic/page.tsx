@@ -4,24 +4,25 @@ export const metadata = {
 
 export default function FrsicPage() {
   return (
-    <div className="max-w-4xl mx-auto px-4 py-12">
-      <h1 className="text-4xl font-serif text-deep-navy mb-2">Field Research & Scientific Inquiry Club</h1>
-      <p className="text-champagne-gold font-medium mb-8">FRSIC — Proposed Initiative</p>
+    <div className="site-container max-w-4xl py-12 sm:py-16">
+      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-champagne-gold">A proposal · Not yet formally approved</p>
+      <h1 className="mb-4 font-serif text-4xl text-deep-navy sm:text-5xl">Field Research &amp; Scientific Inquiry Club</h1>
+      <p className="mb-10 text-lg text-charcoal/75">FRSIC</p>
 
-      <section className="card mb-8">
-        <h2 className="text-2xl font-serif mb-4">About the Club</h2>
-        <p>A student-led club focused on building practical skills in field research and scientific inquiry among secondary school students.</p>
+      <section className="card mb-6 sm:p-8">
+        <h2 className="mb-4 font-serif text-2xl text-deep-navy">About the club</h2>
+        <p className="leading-relaxed">A proposed student-led initiative focused on building practical skills in field research and scientific inquiry among secondary school students. The initiative is associated with Prabin Baral&apos;s research interests and Vinayak Siddha College; institutional approval has not been confirmed.</p>
       </section>
 
-      <section className="card mb-8">
-        <h2 className="text-2xl font-serif mb-4">Vision and Mission</h2>
-        <p><strong>Vision:</strong> Secondary students in Nepal confidently design, conduct, and document small-scale scientific inquiries.</p>
-        <p className="mt-2"><strong>Mission:</strong> Provide structured opportunities, resources, and collaborative spaces for developing research competencies.</p>
+      <section className="card mb-6 sm:p-8">
+        <h2 className="mb-4 font-serif text-2xl text-deep-navy">Vision &amp; mission</h2>
+        <p className="leading-relaxed"><strong>Vision:</strong> Secondary students in Nepal confidently design, conduct, and document small-scale scientific inquiries.</p>
+        <p className="mt-3 leading-relaxed"><strong>Mission:</strong> Provide structured opportunities, resources, and collaborative spaces for developing research competencies, subject to future approval and capacity.</p>
       </section>
 
-      <section className="card mb-8">
-        <h2 className="text-2xl font-serif mb-4">Core Objectives</h2>
-        <ul className="list-disc pl-5 space-y-1">
+      <section className="card mb-6 sm:p-8">
+        <h2 className="mb-4 font-serif text-2xl text-deep-navy">Core objectives</h2>
+        <ul className="list-disc space-y-2 pl-5 leading-relaxed">
           <li>Introduce basic research methodology appropriate for secondary students</li>
           <li>Support field observation and data recording skills</li>
           <li>Promote ethical standards in student research</li>
@@ -29,20 +30,42 @@ export default function FrsicPage() {
         </ul>
       </section>
 
-      <section className="card mb-8">
-        <h2 className="text-2xl font-serif mb-4">Flagship Research Topic</h2>
-        <p className="font-medium">From Curriculum to Classroom: Investigating the Development of Scientific Inquiry and Research Competencies in Nepal's Secondary Schools.</p>
-        <p className="text-sm mt-2 text-charcoal/70">Status: Proposed. No data collection or formal study has begun.</p>
+      <section className="card mb-6 sm:p-8">
+        <h2 className="mb-4 font-serif text-2xl text-deep-navy">Research focus areas</h2>
+        <ul className="grid gap-3 sm:grid-cols-2">
+          <li className="rounded-md bg-warm-white p-4">Inquiry and research competencies in secondary education</li>
+          <li className="rounded-md bg-warm-white p-4">Field observation and evidence recording</li>
+          <li className="rounded-md bg-warm-white p-4">Research literacy and documentation</li>
+          <li className="rounded-md bg-warm-white p-4">Ethical, student-centered scientific practice</li>
+        </ul>
       </section>
 
-      <section className="card">
-        <h2 className="text-2xl font-serif mb-4">Organisational Structure</h2>
-        <p className="italic text-sm">All structures below are proposed and subject to institutional review.</p>
-        <ul className="list-disc pl-5 mt-2 space-y-1">
+      <section className="card mb-6 sm:p-8">
+        <h2 className="mb-4 font-serif text-2xl text-deep-navy">Flagship research topic</h2>
+        <p className="font-medium leading-relaxed">From Curriculum to Classroom: Investigating the Development of Scientific Inquiry and Research Competencies in Nepal&apos;s Secondary Schools.</p>
+        <p className="mt-3 text-sm text-charcoal/70">Status: Proposed. No data collection or formal study has begun.</p>
+      </section>
+
+      <section className="card mb-6 sm:p-8">
+        <h2 className="mb-4 font-serif text-2xl text-deep-navy">Proposed organisation</h2>
+        <p className="mb-3 text-sm text-charcoal/75">Every role below is a proposal only and requires confirmation.</p>
+        <ul className="list-disc space-y-2 pl-5">
           <li>Student Coordinator (proposed)</li>
-          <li>Faculty Advisor (to be confirmed)</li>
+          <li>Faculty Advisor (proposed; no advisor has been confirmed)</li>
+          <li>Research and documentation leads (proposed)</li>
           <li>Project teams for specific inquiries</li>
         </ul>
+      </section>
+
+      <section className="card mb-6 sm:p-8">
+        <h2 className="mb-4 font-serif text-2xl text-deep-navy">Membership &amp; activities</h2>
+        <p className="leading-relaxed">Membership criteria, application procedures, and club activities have not been approved or established. No applications or membership decisions are currently being accepted through this website.</p>
+        <p className="mt-3 text-sm text-charcoal/70">Potential future activities include methodology workshops, guided observation, research reading groups, and collaborative student projects; these are ideas, not scheduled events.</p>
+      </section>
+
+      <section className="card sm:p-8">
+        <h2 className="mb-4 font-serif text-2xl text-deep-navy">Research philosophy</h2>
+        <p className="leading-relaxed">Student inquiry should be safe, voluntary, age-appropriate, and respectful of privacy. Work involving people—especially minors—would require appropriate permissions, consent or assent, and ethical review before any data collection.</p>
       </section>
     </div>
   );
