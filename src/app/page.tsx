@@ -1,79 +1,270 @@
-import Image from 'next/image';
 import Link from 'next/link';
+
+const researchAreas = [
+  {
+    number: '01',
+    title: 'Science Education',
+    description:
+      'Exploring how science is taught and experienced by secondary-level students in Nepal.',
+  },
+  {
+    number: '02',
+    title: 'Scientific Inquiry',
+    description:
+      'Understanding how students develop observation, questioning, investigation and evidence-based reasoning skills.',
+  },
+  {
+    number: '03',
+    title: 'Practical Learning',
+    description:
+      'Exploring accessible ways to connect scientific concepts with hands-on experimentation and real-world observation.',
+  },
+];
 
 export default function HomePage() {
   return (
-    <div className="site-container py-10 sm:py-16">
-      <section className="mb-16 grid items-center gap-10 md:grid-cols-[1.2fr_0.8fr] md:gap-16">
-        <div className="order-2 md:order-1">
-          <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-champagne-gold">Student Researcher · Nepal</p>
-          <h1 className="mb-6 font-serif text-5xl font-semibold leading-tight text-deep-navy md:text-6xl">Prabin Baral</h1>
-          <p className="mb-6 max-w-2xl text-lg leading-relaxed text-charcoal/90">
-            Exploring how students learn to ask better questions, gather evidence, and think scientifically.
-          </p>
-          <p className="mb-8 max-w-2xl leading-relaxed text-charcoal/80">
-            My current research interests center on inquiry and research competencies in Nepal&apos;s secondary schools, alongside the proposed Field Research &amp; Scientific Inquiry Club (FRSIC).
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Link href="/frsic" className="btn-primary">Explore FRSIC</Link>
-            <Link href="/about" className="btn-secondary">About Me</Link>
-          </div>
-        </div>
-        <div className="order-1 flex justify-center md:order-2">
-          <div className="relative h-64 w-64 overflow-hidden rounded-full border-4 border-champagne-gold/40 bg-ivory shadow-lg sm:h-80 sm:w-80">
-            <Image
-              src="https://avatars.githubusercontent.com/u/311973983?v=4"
-              alt="Prabin Baral"
-              fill
-              className="object-cover"
-              priority
-            />
-          </div>
-        </div>
-      </section>
-
-      <section aria-labelledby="frsic-heading" className="card mb-14 border-l-4 border-l-champagne-gold sm:p-8">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-champagne-gold">A proposed initiative</p>
-        <h2 id="frsic-heading" className="mb-4 font-serif text-2xl text-deep-navy sm:text-3xl">Field Research &amp; Scientific Inquiry Club</h2>
-        <p className="mb-5 max-w-3xl leading-relaxed text-charcoal/90">
-          FRSIC is a proposed student-led initiative to make careful observation, ethical fieldwork, and scientific inquiry more accessible to secondary students.
-        </p>
-        <p className="text-sm text-charcoal/70">
-          The initiative is not represented as institutionally approved. Faculty advisory arrangements and membership policies remain to be confirmed.
-        </p>
-        <Link href="/frsic" className="mt-6 inline-flex font-medium text-deep-navy underline decoration-champagne-gold underline-offset-4">Learn about the proposal <span aria-hidden="true" className="ml-2">→</span></Link>
-      </section>
-
-      <section aria-labelledby="research-heading" className="mb-14">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <main>
+      {/* HERO */}
+      <section className="border-b border-deep-navy/10 bg-warm-white">
+        <div className="site-container grid gap-12 py-16 sm:py-20 md:grid-cols-[1.15fr_0.85fr] md:items-center md:py-28">
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-champagne-gold">Questions before conclusions</p>
-            <h2 id="research-heading" className="font-serif text-3xl text-deep-navy">Research overview</h2>
+            <p className="mb-5 text-xs font-bold uppercase tracking-[0.22em] text-champagne-gold">
+              PRABIN BARAL · RESEARCH & SCIENTIFIC INQUIRY
+            </p>
+
+            <h1 className="max-w-3xl font-serif text-5xl font-semibold leading-[1.12] text-deep-navy sm:text-6xl lg:text-7xl">
+              Curiosity Leads to Discovery.
+            </h1>
+
+            <p className="mt-7 max-w-xl text-lg leading-relaxed text-charcoal/80">
+              Advancing scientific inquiry, evidence-based learning and
+              practical research opportunities for students in Nepal.
+            </p>
+
+            <div className="mt-9 flex flex-wrap gap-3">
+              <Link href="/frsic" className="btn-primary">
+                Explore FRSIC
+              </Link>
+              <Link href="/about" className="btn-secondary">
+                About the Founder
+              </Link>
+            </div>
+
+            <p className="mt-8 text-xs font-medium uppercase tracking-wider text-charcoal/50">
+              Independent student-led research initiative · Nepal
+            </p>
           </div>
-          <Link href="/projects" className="font-medium text-deep-navy underline decoration-champagne-gold underline-offset-4">View project directory</Link>
-        </div>
-        <div className="grid gap-5 md:grid-cols-3">
-          <div className="card">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-champagne-gold">Flagship topic · Proposed</p>
-            <h3 className="mb-3 font-serif text-xl text-deep-navy">From Curriculum to Classroom</h3>
-            <p className="text-sm leading-relaxed">Investigating the development of scientific inquiry and research competencies in Nepal&apos;s secondary schools.</p>
-          </div>
-          <div className="card">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-champagne-gold">Approach</p>
-            <h3 className="mb-3 font-serif text-xl text-deep-navy">Evidence before claims</h3>
-            <p className="text-sm leading-relaxed">A commitment to transparent methods, careful documentation, and ethical, collaborative inquiry.</p>
-          </div>
-          <div className="card">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-champagne-gold">Focus areas</p>
-            <h3 className="mb-3 font-serif text-xl text-deep-navy">Learning to investigate</h3>
-            <p className="text-sm leading-relaxed">Research methods in secondary education, inquiry-based learning, and responsible scientific practice.</p>
+
+          <div className="relative">
+            <div className="border border-champagne-gold/40 bg-ivory p-7 sm:p-10">
+              <div className="mb-8 flex items-center justify-between border-b border-deep-navy/15 pb-5">
+                <span className="text-xs font-bold uppercase tracking-[0.2em] text-deep-navy">
+                  Research Philosophy
+                </span>
+                <span className="text-sm text-champagne-gold">01 / 03</span>
+              </div>
+
+              <p className="font-serif text-3xl leading-snug text-deep-navy sm:text-4xl">
+                Ask better questions.
+              </p>
+              <div className="my-5 h-px w-16 bg-champagne-gold" />
+              <p className="font-serif text-3xl leading-snug text-deep-navy sm:text-4xl">
+                Seek reliable evidence.
+              </p>
+              <div className="my-5 h-px w-16 bg-champagne-gold" />
+              <p className="font-serif text-3xl leading-snug text-deep-navy sm:text-4xl">
+                Build meaningful knowledge.
+              </p>
+
+              <p className="mt-9 text-sm leading-relaxed text-charcoal/65">
+                A commitment to thoughtful investigation, transparency and
+                responsible scientific learning.
+              </p>
+            </div>
+
+            <div className="absolute -bottom-3 -right-3 -z-10 h-full w-full border border-champagne-gold/40" />
           </div>
         </div>
       </section>
 
-      <section className="border-t border-champagne-gold/30 pt-8">
-        <p className="text-sm leading-relaxed text-charcoal/75">This site distinguishes planned work from verified activity. No completed research outcomes or formal approvals are claimed.</p>
+      {/* INTRODUCTION */}
+      <section className="site-container py-16 sm:py-20">
+        <div className="grid gap-8 md:grid-cols-[0.7fr_1.3fr] md:gap-16">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-champagne-gold">
+              The Purpose
+            </p>
+            <h2 className="mt-3 font-serif text-3xl leading-tight text-deep-navy sm:text-4xl">
+              Making room for scientific thinking.
+            </h2>
+          </div>
+
+          <div className="max-w-3xl">
+            <p className="text-lg leading-relaxed text-charcoal/85">
+              Science education should go beyond remembering definitions and
+              reproducing established explanations. Students also need
+              opportunities to observe, question, investigate and interpret
+              evidence.
+            </p>
+            <p className="mt-5 leading-relaxed text-charcoal/70">
+              This work explores how research-oriented learning and practical
+              scientific inquiry can become more accessible within Nepal&apos;s
+              secondary education environment.
+            </p>
+          </div>
+        </div>
       </section>
-    </div>
+
+      {/* RESEARCH AREAS */}
+      <section className="border-y border-deep-navy/10 bg-ivory">
+        <div className="site-container py-16 sm:py-20">
+          <div className="mb-10 flex flex-wrap items-end justify-between gap-5">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-champagne-gold">
+                Areas of Exploration
+              </p>
+              <h2 className="mt-3 font-serif text-3xl text-deep-navy sm:text-4xl">
+                Research Focus
+              </h2>
+            </div>
+
+            <Link
+              href="/projects"
+              className="text-sm font-semibold text-deep-navy underline decoration-champagne-gold underline-offset-4"
+            >
+              Explore projects →
+            </Link>
+          </div>
+
+          <div className="grid gap-5 md:grid-cols-3">
+            {researchAreas.map((area) => (
+              <article
+                key={area.number}
+                className="border border-deep-navy/10 bg-white p-7"
+              >
+                <span className="text-sm font-semibold tracking-widest text-champagne-gold">
+                  {area.number}
+                </span>
+                <h3 className="mt-7 font-serif text-2xl text-deep-navy">
+                  {area.title}
+                </h3>
+                <p className="mt-4 text-sm leading-relaxed text-charcoal/70">
+                  {area.description}
+                </p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* FRSIC */}
+      <section className="site-container py-16 sm:py-20">
+        <div className="border border-deep-navy/15 bg-white">
+          <div className="grid md:grid-cols-[1fr_1.1fr]">
+            <div className="bg-deep-navy p-8 text-white sm:p-12">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-champagne-gold">
+                A Proposed Initiative
+              </p>
+
+              <h2 className="mt-5 font-serif text-3xl leading-tight sm:text-4xl">
+                Field Research &amp; Scientific Inquiry Club
+              </h2>
+
+              <p className="mt-5 text-sm leading-relaxed text-white/75">
+                FRSIC · Building a culture of scientific curiosity and
+                evidence-based learning.
+              </p>
+
+              <Link
+                href="/frsic"
+                className="mt-9 inline-flex border border-champagne-gold px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
+              >
+                Discover FRSIC →
+              </Link>
+            </div>
+
+            <div className="p-8 sm:p-12">
+              <h3 className="font-serif text-2xl text-deep-navy">
+                Why FRSIC?
+              </h3>
+
+              <p className="mt-5 leading-relaxed text-charcoal/75">
+                The proposed initiative aims to encourage secondary students
+                to engage with scientific questions through observation,
+                ethical fieldwork, collaborative investigation and
+                documentation.
+              </p>
+
+              <div className="mt-8 border-l-2 border-champagne-gold pl-5">
+                <p className="text-sm leading-relaxed text-charcoal/65">
+                  FRSIC is currently a proposed initiative. Institutional
+                  approval, faculty advisory arrangements and membership
+                  policies have not yet been confirmed.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FOUNDER */}
+      <section className="border-y border-deep-navy/10 bg-ivory">
+        <div className="site-container grid gap-8 py-16 sm:py-20 md:grid-cols-[0.65fr_1.35fr] md:items-center md:gap-16">
+          <div className="flex aspect-square max-w-xs items-center justify-center border border-champagne-gold/50 bg-warm-white">
+            <span className="font-serif text-7xl font-semibold text-deep-navy/80">
+              PB
+            </span>
+          </div>
+
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-champagne-gold">
+              Founder &amp; Initiator
+            </p>
+
+            <h2 className="mt-3 font-serif text-4xl text-deep-navy sm:text-5xl">
+              Prabin Baral
+            </h2>
+
+            <p className="mt-5 max-w-2xl leading-relaxed text-charcoal/80">
+              Interested in scientific research, engineering and the
+              development of meaningful learning opportunities for students
+              in Nepal. Initiating FRSIC as a proposed platform for promoting
+              scientific inquiry and research-oriented education.
+            </p>
+
+            <Link
+              href="/about"
+              className="mt-7 inline-flex font-semibold text-deep-navy underline decoration-champagne-gold underline-offset-4"
+            >
+              Read the founder profile →
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* CLOSING */}
+      <section className="site-container py-14 sm:py-16">
+        <div className="flex flex-col justify-between gap-6 border-b border-deep-navy/15 pb-10 sm:flex-row sm:items-end">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-champagne-gold">
+              Research with Responsibility
+            </p>
+            <h2 className="mt-3 max-w-xl font-serif text-3xl text-deep-navy sm:text-4xl">
+              Questions matter. Evidence matters more.
+            </h2>
+          </div>
+
+          <Link href="/contact" className="btn-primary">
+            Get in touch
+          </Link>
+        </div>
+
+        <p className="mt-6 text-xs leading-relaxed text-charcoal/55">
+          This website distinguishes proposed activities from verified work.
+          It does not claim completed research outcomes or formal institutional
+          approval that has not been established.
+        </p>
+      </section>
+    </main>
   );
 }
