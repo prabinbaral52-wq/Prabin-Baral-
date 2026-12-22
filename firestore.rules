@@ -26,6 +26,10 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
+    match /contactMessages/{messageId} {
+      allow read, write: if false;
+    }
+
     match /adminSettings/{settingId} {
       allow read, write: if false;
     }
