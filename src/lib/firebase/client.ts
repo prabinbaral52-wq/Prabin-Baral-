@@ -4,28 +4,16 @@ import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
 
 function getClientConfig() {
-  const {
-    NEXT_PUBLIC_FIREBASE_API_KEY,
-    NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-    NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-    NEXT_PUBLIC_FIREBASE_APP_ID,
-  } = process.env;
+  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
+  const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
+  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  const appId = process.env.NEXT_PUBLIC_FIREBASE_APP_ID;
 
-  if (
-    !NEXT_PUBLIC_FIREBASE_API_KEY ||
-    !NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ||
-    !NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
-    !NEXT_PUBLIC_FIREBASE_APP_ID
-  ) {
+  if (!apiKey || !authDomain || !projectId || !appId) {
     return null;
   }
 
-  return {
-    apiKey: NEXT_PUBLIC_FIREBASE_API_KEY,
-    authDomain: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-    projectId: NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-    appId: NEXT_PUBLIC_FIREBASE_APP_ID,
-  };
+  return { apiKey, authDomain, projectId, appId };
 }
 
 export function isFirebaseClientConfigured() {
@@ -34,6 +22,7 @@ export function isFirebaseClientConfigured() {
 
 export function getFirebaseClientApp(): FirebaseApp {
   const config = getClientConfig();
+
   if (!config) {
     throw new Error('Firebase sign-in is not configured for this deployment.');
   }
