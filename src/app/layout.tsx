@@ -11,6 +11,9 @@ export const metadata: Metadata = {
   },
   description: 'Personal research website of Prabin Baral, Student Researcher at Vinayak Siddha College, Nepal. Central initiative: Field Research & Scientific Inquiry Club (FRSIC).',
   keywords: ['Prabin Baral', 'FRSIC', 'Field Research', 'Scientific Inquiry', 'Nepal', 'Student Researcher'],
+  verification: {
+    google: 'AkWFhKO8NNx2KNsdbq3cZ8vHiil-09H9JeAZxvJ3R4o',
+  },
   openGraph: {
     title: 'Prabin Baral | Student Researcher',
     description: 'Exploring field research and scientific inquiry through the proposed FRSIC initiative.',

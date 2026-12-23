@@ -129,7 +129,7 @@ export function AdminDashboard({ initialData }: { initialData: DashboardData }) 
                   <h3 className="mt-1 font-serif text-xl text-deep-navy">{application.fullName}</h3>
                   <p className="text-sm text-charcoal/80">{application.email} · {application.academicLevel} · {application.school}</p>
                 </div>
-                <p className="text-xs text-charcoal/70">Submitted {application.submittedAt ? new Date(application.submittedAt).toLocaleString() : 'Processing'}</p>
+                <p className="text-xs text-charcoal/70">Submitted {application.submittedAt ? new Date(application.submittedAt).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : 'Processing'}</p>
               </div>
 
               <details className="mt-4 border-t border-champagne-gold/25 pt-4">
