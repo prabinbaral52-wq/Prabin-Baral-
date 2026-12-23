@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 
 const researchAreas = [
@@ -210,10 +211,15 @@ export default function HomePage() {
       {/* FOUNDER */}
       <section className="border-y border-deep-navy/10 bg-ivory">
         <div className="site-container grid gap-8 py-16 sm:py-20 md:grid-cols-[0.65fr_1.35fr] md:items-center md:gap-16">
-          <div className="flex aspect-square max-w-xs items-center justify-center border border-champagne-gold/50 bg-warm-white">
-            <span className="font-serif text-7xl font-semibold text-deep-navy/80">
-              PB
-            </span>
+          <div className="relative aspect-square w-full max-w-xs overflow-hidden border border-champagne-gold/50 bg-warm-white">
+            <Image
+              src="/images/founder/prabin-baral-profile.jpg"
+              alt="Portrait of Prabin Baral"
+              width={640}
+              height={640}
+              priority
+              className="h-full w-full object-cover"
+            />
           </div>
 
           <div>
