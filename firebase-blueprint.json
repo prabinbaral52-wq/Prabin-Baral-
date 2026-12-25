@@ -459,12 +459,54 @@
         }
       },
       "required": ["count", "windowStartMs", "updatedAt"]
+    },
+    "PinReset": {
+      "title": "Server PIN Reset OTP Record",
+      "description": "Time-limited, salted scrypt hash of 6-digit PIN reset code (server-only).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "pattern": "^u_[1-9][0-9]{7,14}$",
+          "maxLength": 20,
+          "description": "Account userId."
+        },
+        "codeHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 256,
+          "description": "Salted scrypt hash of 6-digit reset OTP."
+        },
+        "attempts": {
+          "type": "number",
+          "description": "Failed OTP verification attempts."
+        },
+        "expiresAtMs": {
+          "type": "number",
+          "description": "Expiration timestamp in epoch milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp."
+        }
+      },
+      "required": ["userId", "codeHash", "attempts", "expiresAtMs", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
       "description": "Server-only user accounts keyed by phone-derived userId (client reads/writes denied)."
+    },
+    "/pinResets/{userId}": {
+      "schema": { "$ref": "#/entities/PinReset" },
+      "description": "Server-only 6-digit OTP reset hashes with 10-minute expiration and attempt lockout (client reads/writes denied)."
     },
     "/applicationControls/{userId}": {
       "schema": { "$ref": "#/entities/ApplicationControl" },

@@ -10,10 +10,25 @@ export function escapeTelegramHtml(input: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function cleanEnv(raw: string | undefined): string | null {
+  if (!raw) return null;
+  let value = raw.trim();
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  return value || null;
+}
+
 export function getTelegramConfig() {
-  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || null;
-  const adminChatId = process.env.ADMIN_TELEGRAM_CHAT_ID?.trim() || null;
-  const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim() || null;
+  let botToken = cleanEnv(process.env.TELEGRAM_BOT_TOKEN);
+  if (botToken && /^bot\d+:/i.test(botToken)) {
+    botToken = botToken.slice(3);
+  }
+  const adminChatId = cleanEnv(process.env.ADMIN_TELEGRAM_CHAT_ID);
+  const webhookSecret = cleanEnv(process.env.TELEGRAM_WEBHOOK_SECRET);
   return {
     botToken,
     adminChatId,
@@ -23,7 +38,7 @@ export function getTelegramConfig() {
 }
 
 export function verifyTelegramWebhookSecret(request: Request): boolean {
-  const expected = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  const { webhookSecret: expected } = getTelegramConfig();
   const provided = request.headers.get('x-telegram-bot-api-secret-token')?.trim();
   if (!expected || !provided) return false;
   const expectedBuf = Buffer.from(expected, 'utf8');
@@ -33,7 +48,7 @@ export function verifyTelegramWebhookSecret(request: Request): boolean {
 }
 
 export function isAuthorizedTelegramChat(chatId: number | string | undefined | null): boolean {
-  const expected = process.env.ADMIN_TELEGRAM_CHAT_ID?.trim();
+  const { adminChatId: expected } = getTelegramConfig();
   if (!expected || chatId === undefined || chatId === null) return false;
   return String(chatId).trim() === expected;
 }
@@ -192,7 +207,10 @@ async function callTelegramApi(
 
 export async function sendContactTelegramAlert(data: ContactAlertData): Promise<boolean> {
   const { botToken, adminChatId } = getTelegramConfig();
-  if (!botToken || !adminChatId) return false;
+  if (!botToken || !adminChatId) {
+    console.warn('[telegram] Contact alert skipped: TELEGRAM_BOT_TOKEN or ADMIN_TELEGRAM_CHAT_ID is not set.');
+    return false;
+  }
   const { text, inlineKeyboard } = buildContactTelegramMessage(data);
   return callTelegramApi(botToken, 'sendMessage', {
     chat_id: adminChatId,
@@ -205,7 +223,10 @@ export async function sendContactTelegramAlert(data: ContactAlertData): Promise<
 
 export async function sendMembershipTelegramAlert(data: MembershipAlertData): Promise<boolean> {
   const { botToken, adminChatId } = getTelegramConfig();
-  if (!botToken || !adminChatId) return false;
+  if (!botToken || !adminChatId) {
+    console.warn('[telegram] Membership alert skipped: TELEGRAM_BOT_TOKEN or ADMIN_TELEGRAM_CHAT_ID is not set.');
+    return false;
+  }
   const { text, inlineKeyboard } = buildMembershipTelegramMessage(data);
   return callTelegramApi(botToken, 'sendMessage', {
     chat_id: adminChatId,
@@ -246,6 +267,56 @@ export async function editTelegramMessageDecision(params: {
   return callTelegramApi(botToken, 'editMessageText', {
     chat_id: params.chatId,
     message_id: params.messageId,
+    text,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+    reply_markup: { inline_keyboard: inlineKeyboard },
+  });
+}
+
+export function buildPinResetTelegramMessage(params: {
+  fullName: string;
+  phone: string;
+  phoneDigits: string;
+  code: string;
+}): {
+  text: string;
+  inlineKeyboard: InlineButton[][];
+} {
+  const lines = [
+    `<b>PIN Reset Request</b>`,
+    `<b>Name:</b> ${escapeTelegramHtml(params.fullName)}`,
+    `<b>Phone:</b> ${escapeTelegramHtml(params.phone)}`,
+    `<b>6-Digit Code:</b> <code>${escapeTelegramHtml(params.code)}</code>`,
+    `<i>Expires in 10 minutes. Tap below to send this code to the user on WhatsApp.</i>`,
+  ];
+
+  const waUrl = buildWhatsAppUrl(
+    params.phoneDigits,
+    `Hello ${params.fullName}, your FRSIC PIN reset code is ${params.code}. It expires in 10 minutes. Please do not share it with anyone.`,
+  );
+
+  const inlineKeyboard: InlineButton[][] = waUrl
+    ? [[{ text: 'Send Reset Code on WhatsApp', url: waUrl }]]
+    : [];
+
+  return { text: lines.join('\n'), inlineKeyboard };
+}
+
+export async function sendPinResetTelegramAlert(params: {
+  fullName: string;
+  phone: string;
+  phoneDigits: string;
+  code: string;
+}): Promise<boolean> {
+  const { botToken, adminChatId } = getTelegramConfig();
+  if (!botToken || !adminChatId) {
+    console.warn('[telegram] PIN reset alert skipped: TELEGRAM_BOT_TOKEN or ADMIN_TELEGRAM_CHAT_ID is not set.');
+    return false;
+  }
+  const { text, inlineKeyboard } = buildPinResetTelegramMessage(params);
+  return callTelegramApi(botToken, 'sendMessage', {
+    chat_id: adminChatId,
     text,
     parse_mode: 'HTML',
     disable_web_page_preview: true,

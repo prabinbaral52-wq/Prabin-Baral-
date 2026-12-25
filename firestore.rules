@@ -11,6 +11,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /pinResets/{userId} {
+      allow read, write: if false;
+    }
+
     match /applicationControls/{userId} {
       allow read, write: if false;
     }

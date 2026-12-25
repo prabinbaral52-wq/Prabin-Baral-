@@ -46,4 +46,24 @@ describe('auth schema validation', () => {
       }).success,
     ).toBe(false);
   });
+
+  it('validates forgot-pin and 6-digit reset-pin requests', async () => {
+    const { ForgotPinInputSchema, ResetPinInputSchema } = await import('./schema');
+    expect(ForgotPinInputSchema.safeParse({ phone: '9841234567' }).success).toBe(true);
+    expect(ForgotPinInputSchema.safeParse({ phone: 'bad' }).success).toBe(false);
+    expect(
+      ResetPinInputSchema.safeParse({
+        phone: '9841234567',
+        code: '123456',
+        newPin: '4321',
+      }).success,
+    ).toBe(true);
+    expect(
+      ResetPinInputSchema.safeParse({
+        phone: '9841234567',
+        code: '1234',
+        newPin: '4321',
+      }).success,
+    ).toBe(false);
+  });
 });

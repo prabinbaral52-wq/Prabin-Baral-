@@ -49,6 +49,12 @@ interface AuthContextValue {
     website?: string;
   }) => Promise<boolean>;
   login: (input: { phone: string; pin: string }) => Promise<boolean>;
+  requestPinReset: (input: { phone: string; website?: string }) => Promise<{
+    ok: boolean;
+    deliveryMethod?: 'sms' | 'whatsapp-admin';
+    message?: string;
+  }>;
+  resetPin: (input: { phone: string; code: string; newPin: string }) => Promise<boolean>;
   signOut: () => Promise<void>;
 }
 
@@ -218,6 +224,71 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const requestPinReset = useCallback(async (input: { phone: string; website?: string }) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/auth/forgot-pin', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        deliveryMethod?: 'sms' | 'whatsapp-admin';
+        message?: string;
+        error?: string;
+      };
+      if (!response.ok || !data.ok) {
+        setError(data.error || 'Could not send reset code. Please check your phone number.');
+        return { ok: false };
+      }
+      return {
+        ok: true,
+        deliveryMethod: data.deliveryMethod,
+        message: data.message,
+      };
+    } catch {
+      setError('Network error while requesting reset code.');
+      return { ok: false };
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const resetPin = useCallback(
+    async (input: { phone: string; code: string; newPin: string }) => {
+      setBusy(true);
+      setError(null);
+      try {
+        const response = await fetch('/api/auth/reset-pin', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          user?: AuthUser;
+          member?: ApprovedMember | null;
+        };
+        if (!response.ok || !data.user) {
+          setError(data.error || 'Invalid or expired reset code.');
+          return false;
+        }
+        setUser(data.user);
+        setMember(data.member ?? null);
+        setModalOpen(false);
+        return true;
+      } catch {
+        setError('Network error while resetting your PIN.');
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [],
+  );
+
   const signOut = useCallback(async () => {
     setBusy(true);
     setError(null);
@@ -246,6 +317,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshSession,
       register,
       login,
+      requestPinReset,
+      resetPin,
       signOut,
     }),
     [
@@ -262,6 +335,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshSession,
       register,
       login,
+      requestPinReset,
+      resetPin,
       signOut,
     ],
   );

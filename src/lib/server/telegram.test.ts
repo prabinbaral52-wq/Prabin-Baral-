@@ -89,4 +89,19 @@ describe('Telegram notifications, escaping, and webhook security', () => {
     expect(isAuthorizedTelegramChat(123456789)).toBe(true);
     expect(isAuthorizedTelegramChat('999999999')).toBe(false);
   });
+
+  it('builds PIN reset alert with WhatsApp relay button', async () => {
+    const { buildPinResetTelegramMessage } = await import('./telegram');
+    const msg = buildPinResetTelegramMessage({
+      fullName: 'Aarav <Test>',
+      phone: '+9779800000001',
+      phoneDigits: '9779800000001',
+      code: '482910',
+    });
+
+    expect(msg.text).toContain('Aarav &lt;Test&gt;');
+    expect(msg.text).toContain('<code>482910</code>');
+    expect(msg.inlineKeyboard[0]?.[0]?.text).toBe('Send Reset Code on WhatsApp');
+    expect(msg.inlineKeyboard[0]?.[0]?.url).toContain('482910');
+  });
 });
