@@ -2,52 +2,311 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function verifiedAccount() {
-      return request.auth != null && request.auth.token.email_verified == true;
-    }
-
-    match /users/{userId} {
-      allow get: if verifiedAccount() && request.auth.uid == userId;
-      allow list, create, update, delete: if false;
-    }
-
-    match /applications/{applicationId} {
-      allow get: if verifiedAccount()
-        && resource.data.applicantUid == request.auth.uid;
-      allow list: if verifiedAccount()
-        && resource.data.applicantUid == request.auth.uid;
-      allow create, update, delete: if false;
-    }
-
-    match /members/{userId} {
-      allow get: if verifiedAccount()
-        && request.auth.uid == userId
-        && resource.data.status == 'Approved';
-      allow list, create, update, delete: if false;
-    }
-
-    match /contactMessages/{messageId} {
-      allow read, write: if false;
-    }
-
-    match /adminSettings/{settingId} {
-      allow read, write: if false;
-    }
-
-    match /auditLogs/{logId} {
-      allow read, write: if false;
-    }
-
-    match /applicationControls/{userId} {
-      allow read, write: if false;
-    }
-
-    match /rateLimits/{limitId} {
-      allow read, write: if false;
-    }
-
+    // Global default-deny safety net
     match /{document=**} {
       allow read, write: if false;
+    }
+
+    // Core identity & validation primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        (request.auth.token.email is string && request.auth.token.email == 'prabinbaral52@gmail.com')
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isApplicationRef(id) {
+      return id is string && id.size() >= 21 && id.size() <= 32 && id.matches('^FRSIC-[0-9]{4}-[A-F0-9]{10}$');
+    }
+
+    function isContactRef(id) {
+      return id is string && id.size() >= 23 && id.size() <= 34 && id.matches('^CONTACT-[0-9]{4}-[A-F0-9]{10}$');
+    }
+
+    function isOptionalStringOrNull(value, maxLen) {
+      return value == null || (value is string && value.size() <= maxLen);
+    }
+
+    // Schema validation blueprints (never reference existing() or diff())
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'lastSignedInAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'lastSignedInAt'])
+        && data.uid is string && data.uid == userId && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() <= 120
+        && isOptionalStringOrNull(data.photoURL, 1000)
+        && data.createdAt is timestamp
+        && data.lastSignedInAt is timestamp;
+    }
+
+    function isValidApplicationControl(data) {
+      return data.keys().hasAll(['currentApplicationId', 'updatedAt'])
+        && data.keys().hasOnly(['currentApplicationId', 'updatedAt'])
+        && isApplicationRef(data.currentApplicationId)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll([
+          'applicantUid', 'fullName', 'academicLevel', 'school', 'email',
+          'searchName', 'searchSchool', 'searchEmail', 'searchReference',
+          'researchInterests', 'skills', 'motivation', 'availability',
+          'privacyNoticeVersion', 'privacyNoticeAcknowledgedAt',
+          'status', 'submittedAt', 'reviewedAt', 'reviewedBy'
+        ])
+        && data.keys().hasOnly([
+          'applicantUid', 'fullName', 'academicLevel', 'school', 'email',
+          'searchName', 'searchSchool', 'searchEmail', 'searchReference',
+          'researchInterests', 'skills', 'motivation', 'availability',
+          'privacyNoticeVersion', 'privacyNoticeAcknowledgedAt',
+          'status', 'submittedAt', 'reviewedAt', 'reviewedBy'
+        ])
+        && isValidId(data.applicantUid)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && data.academicLevel is string && data.academicLevel.size() >= 1 && data.academicLevel.size() <= 80
+        && data.school is string && data.school.size() >= 2 && data.school.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.searchName is string && data.searchName.size() <= 100
+        && data.searchSchool is string && data.searchSchool.size() <= 120
+        && data.searchEmail is string && data.searchEmail.size() <= 254
+        && data.searchReference is string && data.searchReference.size() <= 32
+        && data.researchInterests is string && data.researchInterests.size() >= 3 && data.researchInterests.size() <= 1500
+        && data.skills is string && data.skills.size() <= 1000
+        && data.motivation is string && data.motivation.size() >= 10 && data.motivation.size() <= 2000
+        && data.availability is string && data.availability.size() >= 2 && data.availability.size() <= 500
+        && data.privacyNoticeVersion is string && data.privacyNoticeVersion == 'membership-privacy-v1'
+        && data.privacyNoticeAcknowledgedAt is timestamp
+        && data.status is string && data.status in ['Submitted', 'Under Review', 'Approved', 'Declined']
+        && data.submittedAt is timestamp
+        && (data.reviewedAt == null || data.reviewedAt is timestamp)
+        && isOptionalStringOrNull(data.reviewedBy, 128);
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['status', 'applicationReferenceId', 'approvedAt'])
+        && data.keys().hasOnly(['status', 'applicationReferenceId', 'approvedAt'])
+        && data.status is string && data.status == 'Approved'
+        && isApplicationRef(data.applicationReferenceId)
+        && data.approvedAt is timestamp;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll([
+          'name', 'email', 'category', 'subject', 'message',
+          'searchName', 'searchEmail', 'searchSubject', 'searchCategory',
+          'status', 'privacyNoticeVersion', 'privacyNoticeAcknowledgedAt',
+          'submittedAt', 'reviewedAt', 'reviewedBy'
+        ])
+        && data.keys().hasOnly([
+          'name', 'email', 'category', 'subject', 'message',
+          'searchName', 'searchEmail', 'searchSubject', 'searchCategory',
+          'status', 'privacyNoticeVersion', 'privacyNoticeAcknowledgedAt',
+          'submittedAt', 'reviewedAt', 'reviewedBy'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.category is string && data.category in ['General', 'Research', 'FRSIC', 'Collaboration']
+        && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 150
+        && data.message is string && data.message.size() >= 10 && data.message.size() <= 4000
+        && data.searchName is string && data.searchName.size() <= 100
+        && data.searchEmail is string && data.searchEmail.size() <= 254
+        && data.searchSubject is string && data.searchSubject.size() <= 150
+        && data.searchCategory is string && data.searchCategory.size() <= 32
+        && data.status is string && data.status in ['New', 'Reviewed', 'Archived']
+        && data.privacyNoticeVersion is string && data.privacyNoticeVersion == 'contact-privacy-v1'
+        && data.privacyNoticeAcknowledgedAt is timestamp
+        && data.submittedAt is timestamp
+        && (data.reviewedAt == null || data.reviewedAt is timestamp)
+        && isOptionalStringOrNull(data.reviewedBy, 128);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'action', 'targetType', 'targetId', 'previousStatus',
+          'nextStatus', 'actorUid', 'actorEmail', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'action', 'targetType', 'targetId', 'previousStatus',
+          'nextStatus', 'actorUid', 'actorEmail', 'createdAt'
+        ])
+        && data.action is string && data.action in ['APPLICATION_REVIEWED', 'CONTACT_REVIEWED']
+        && data.targetType is string && data.targetType in ['application', 'contactMessage']
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 64
+        && data.previousStatus is string && data.previousStatus.size() >= 1 && data.previousStatus.size() <= 32
+        && data.nextStatus is string && data.nextStatus.size() >= 1 && data.nextStatus.size() <= 32
+        && isValidId(data.actorUid)
+        && data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 254
+        && data.createdAt is timestamp;
+    }
+
+    // 1. User profiles (PII isolated — owner or admin get only, no list)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (request.auth.uid == userId || isAdmin());
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().lastSignedInAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == existing().createdAt
+        && incoming().lastSignedInAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'lastSignedInAt']);
+      allow delete: if false;
+    }
+
+    // 2. Application control pointers (enforces one active application per user atomically)
+    match /applicationControls/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (request.auth.uid == userId || isAdmin());
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidApplicationControl(incoming())
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/applications/$(incoming().currentApplicationId))
+        && getAfter(/databases/$(database)/documents/applications/$(incoming().currentApplicationId)).data.applicantUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/applications/$(incoming().currentApplicationId)).data.status == 'Submitted';
+      allow update: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidApplicationControl(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().currentApplicationId != existing().currentApplicationId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['currentApplicationId', 'updatedAt'])
+        && get(/databases/$(database)/documents/applications/$(existing().currentApplicationId)).data.status == 'Declined'
+        && existsAfter(/databases/$(database)/documents/applications/$(incoming().currentApplicationId))
+        && getAfter(/databases/$(database)/documents/applications/$(incoming().currentApplicationId)).data.applicantUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/applications/$(incoming().currentApplicationId)).data.status == 'Submitted';
+      allow delete: if false;
+    }
+
+    // 3. Membership applications
+    match /applications/{applicationId} {
+      allow get: if isValidId(applicationId) && isVerified() && (resource.data.applicantUid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.applicantUid == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(applicationId)
+        && isApplicationRef(applicationId)
+        && isValidApplication(incoming())
+        && incoming().applicantUid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().status == 'Submitted'
+        && incoming().submittedAt == request.time
+        && incoming().privacyNoticeAcknowledgedAt == request.time
+        && incoming().reviewedAt == null
+        && incoming().reviewedBy == null
+        && existsAfter(/databases/$(database)/documents/applicationControls/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/applicationControls/$(request.auth.uid)).data.currentApplicationId == applicationId;
+      allow update: if isVerified()
+        && isValidId(applicationId)
+        && isValidApplication(incoming())
+        && isAdmin()
+        && incoming().applicantUid == existing().applicantUid
+        && incoming().email == existing().email
+        && incoming().submittedAt == existing().submittedAt
+        && incoming().privacyNoticeAcknowledgedAt == existing().privacyNoticeAcknowledgedAt
+        && incoming().reviewedAt == request.time
+        && incoming().reviewedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedAt', 'reviewedBy'])
+        && (
+          (existing().status == 'Submitted' && incoming().status in ['Under Review', 'Approved', 'Declined'])
+          || (existing().status == 'Under Review' && incoming().status in ['Approved', 'Declined'])
+        );
+      allow delete: if false;
+    }
+
+    // 4. Approved members (admin-managed; owner may check existence and read own approved record)
+    match /members/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (
+        (request.auth.uid == userId && (resource == null || resource.data.status == 'Approved'))
+        || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isValidMember(incoming())
+        && incoming().approvedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(userId)
+        && isValidMember(incoming())
+        && incoming().approvedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'applicationReferenceId', 'approvedAt'])
+        && isAdmin();
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 5. Contact messages (public validated create; admin-only read/review)
+    match /contactMessages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(messageId)
+        && isContactRef(messageId)
+        && isValidContactMessage(incoming())
+        && incoming().status == 'New'
+        && incoming().privacyNoticeAcknowledgedAt == request.time
+        && incoming().submittedAt == request.time
+        && incoming().reviewedAt == null
+        && incoming().reviewedBy == null;
+      allow update: if isVerified()
+        && isValidId(messageId)
+        && isValidContactMessage(incoming())
+        && isAdmin()
+        && incoming().submittedAt == existing().submittedAt
+        && incoming().privacyNoticeAcknowledgedAt == existing().privacyNoticeAcknowledgedAt
+        && incoming().reviewedAt == request.time
+        && incoming().reviewedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedAt', 'reviewedBy'])
+        && (
+          (existing().status == 'New' && incoming().status in ['Reviewed', 'Archived'])
+          || (existing().status == 'Reviewed' && incoming().status == 'Archived')
+        );
+      allow delete: if false;
+    }
+
+    // 6. Immutable administrative audit logs
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isValidAuditLog(incoming())
+        && isAdmin()
+        && incoming().actorUid == request.auth.uid
+        && incoming().actorEmail == request.auth.token.email
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 7. Administrator allowlist lookup (never writable from clients)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (request.auth.uid == userId || isAdmin());
+      allow list, create, update, delete: if false;
     }
   }
 }

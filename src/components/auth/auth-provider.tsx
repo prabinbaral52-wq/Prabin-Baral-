@@ -10,21 +10,31 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import { getFirebaseClientAuth, isFirebaseClientConfigured } from '@/lib/firebase/client';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { auth, googleProvider, isFirebaseClientConfigured } from '@/lib/firebase/client';
+import {
+  checkIsAdminClient,
+  getMembershipClient,
+  upsertUserProfileClient,
+  type MemberRecord,
+} from '@/lib/firebase/firestore-client';
 
 interface AuthIdentity {
   uid: string;
   email: string | null;
   displayName: string | null;
   photoURL: string | null;
+  emailVerified: boolean;
 }
 
 interface AuthContextValue {
   configured: boolean;
+  authReady: boolean;
+  firebaseUser: User | null;
   identity: AuthIdentity | null;
   administrator: boolean;
   member: boolean;
+  membershipRecord: MemberRecord | null;
   sessionActive: boolean;
   busy: boolean;
   error: string | null;
@@ -35,6 +45,17 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+function toIdentity(user: User | null): AuthIdentity | null {
+  if (!user) return null;
+  return {
+    uid: user.uid,
+    email: user.email,
+    displayName: user.displayName,
+    photoURL: user.photoURL,
+    emailVerified: user.emailVerified,
+  };
+}
 
 function readableAuthError(error: unknown) {
   const code =
@@ -48,13 +69,17 @@ function readableAuthError(error: unknown) {
     return 'Your browser blocked the sign-in window. Allow pop-ups and try again.';
   }
   if (code === 'auth/unauthorized-domain') {
-    return 'This site domain is not authorized for Google sign-in yet. Add it under Firebase Authentication → Authorized domains.';
+    return 'This site domain is not authorized for Google sign-in yet. Add it to Firebase Authentication authorized domains.';
   }
   if (code === 'auth/operation-not-allowed') {
-    return 'Google sign-in is not enabled in Firebase Authentication yet. Enable the Google provider in the Firebase Console.';
+    return 'Google sign-in is not enabled yet in Firebase Authentication.';
   }
-  if (code === 'auth/configuration-not-found' || code === 'auth/invalid-api-key' || code === 'auth/app-not-authorized') {
-    return 'Firebase client configuration is missing or invalid for this deployment.';
+  if (
+    code === 'auth/configuration-not-found' ||
+    code === 'auth/invalid-api-key' ||
+    code === 'auth/app-not-authorized'
+  ) {
+    return 'Sign-in configuration is unavailable for this deployment.';
   }
   if (code === 'auth/network-request-failed') {
     return 'The sign-in service could not be reached. Check your connection and try again.';
@@ -64,72 +89,65 @@ function readableAuthError(error: unknown) {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const configured = isFirebaseClientConfigured();
-  const [identity, setIdentity] = useState<AuthIdentity | null>(null);
+  const [authReady, setAuthReady] = useState(!configured);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [administrator, setAdministrator] = useState(false);
-  const [member, setMember] = useState(false);
-  const [sessionActive, setSessionActive] = useState(false);
+  const [membershipRecord, setMembershipRecord] = useState<MemberRecord | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const signingInRef = useRef(false);
 
+  const loadAccountAccess = useCallback(async (user: User, syncProfile: boolean) => {
+    if (!user.emailVerified) {
+      return { isAdmin: false, membership: null as MemberRecord | null };
+    }
+    if (syncProfile) {
+      await upsertUserProfileClient(user).catch(() => undefined);
+    }
+    const [isAdmin, membership] = await Promise.all([
+      checkIsAdminClient(user).catch(() => false),
+      getMembershipClient(user.uid).catch(() => null),
+    ]);
+    return { isAdmin, membership };
+  }, []);
+
   useEffect(() => {
     if (!configured) return;
     let active = true;
-    const auth = getFirebaseClientAuth();
+
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (!active) return;
-      setIdentity(
-        user
-          ? {
-              uid: user.uid,
-              email: user.email,
-              displayName: user.displayName,
-              photoURL: user.photoURL,
-            }
-          : null,
-      );
+      setFirebaseUser(user);
+
       if (!user) {
-        setSessionActive(false);
         setAdministrator(false);
-        setMember(false);
+        setMembershipRecord(null);
+        setAuthReady(true);
         return;
       }
+
+      if (!user.emailVerified) {
+        setAdministrator(false);
+        setMembershipRecord(null);
+        setAuthReady(true);
+        return;
+      }
+
       if (signingInRef.current) return;
 
-      void fetch('/api/auth/session', { credentials: 'same-origin' })
-        .then(async (response) => {
-          if (!active) return;
-          if (!response.ok) {
-            setSessionActive(false);
-            setAdministrator(false);
-            setMember(false);
-            if (response.status >= 500) {
-              const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-              setError(payload?.error ?? 'Server sign-in verification is temporarily unavailable.');
-            }
-            return;
-          }
-          const result = (await response.json()) as {
-            administrator: boolean;
-            member: boolean;
-          };
-          setSessionActive(true);
-          setAdministrator(result.administrator);
-          setMember(result.member);
-        })
-        .catch(() => {
-          if (!active) return;
-          setSessionActive(false);
-          setAdministrator(false);
-          setMember(false);
-        });
+      void loadAccountAccess(user, false).then(({ isAdmin, membership }) => {
+        if (!active) return;
+        setAdministrator(isAdmin);
+        setMembershipRecord(membership);
+        setAuthReady(true);
+      });
     });
 
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [configured]);
+  }, [configured, loadAccountAccess]);
 
   const signInWithGoogle = useCallback(async () => {
     if (!configured) {
@@ -140,94 +158,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signingInRef.current = true;
     setBusy(true);
     setError(null);
+
     try {
-      const credential = await signInWithPopup(getFirebaseClientAuth(), new GoogleAuthProvider());
-      const idToken = await credential.user.getIdToken(true);
-      const response = await fetch('/api/auth/session', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ idToken }),
-      });
-      if (!response.ok) {
-        const result = (await response.json().catch(() => null)) as { error?: string; code?: string } | null;
-        if (response.status === 403 && result?.code === 'ORIGIN_NOT_ALLOWED') {
-          throw new Error('Sign-in request origin could not be verified. Refresh the page or open the app in a new tab and try again.');
-        }
-        throw new Error(
-          result?.error ??
-            `The secure session could not be created (HTTP ${response.status}). Check Firebase Admin server configuration and runtime logs.`,
-        );
+      const credential = await signInWithPopup(auth, googleProvider);
+      const user = credential.user;
+
+      if (!user.emailVerified || !user.email) {
+        await signOut(auth).catch(() => undefined);
+        throw new Error('Please sign in with a verified Google account.');
       }
-      const result = (await response.json()) as {
-        user: { uid: string; email: string; displayName: string; photoURL: string | null };
-      };
-      setIdentity(result.user);
-      setAdministrator(false);
-      setMember(false);
-      const session = await fetch('/api/auth/session', { credentials: 'same-origin' });
-      if (session.ok) {
-        const access = (await session.json()) as { administrator: boolean; member: boolean };
-        setSessionActive(true);
-        setAdministrator(access.administrator);
-        setMember(access.member);
-      } else if (session.status === 401) {
-        setSessionActive(false);
-        setError('Google sign-in succeeded, but your browser blocked the session cookie in this embedded preview. Open the app in a new tab or allow cookies and try again.');
-      } else {
-        const accessError = (await session.json().catch(() => null)) as { error?: string } | null;
-        setSessionActive(false);
-        setError(accessError?.error ?? `Sign-in succeeded, but session verification could not complete (HTTP ${session.status}).`);
-      }
+
+      setFirebaseUser(user);
+      const { isAdmin, membership } = await loadAccountAccess(user, true);
+      setAdministrator(isAdmin);
+      setMembershipRecord(membership);
+      setAuthReady(true);
     } catch (signInError) {
-      await signOut(getFirebaseClientAuth()).catch(() => undefined);
-      setSessionActive(false);
+      await signOut(auth).catch(() => undefined);
+      setFirebaseUser(null);
       setAdministrator(false);
-      setMember(false);
+      setMembershipRecord(null);
+      setAuthReady(true);
       setError(readableAuthError(signInError));
     } finally {
       signingInRef.current = false;
       setBusy(false);
     }
-  }, [configured]);
+  }, [configured, loadAccountAccess]);
 
   const signOutUser = useCallback(async () => {
     if (!configured) return;
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch('/api/auth/session', {
-        method: 'DELETE',
-        credentials: 'same-origin',
-      });
-      if (!response.ok) throw new Error('The server session could not be cleared.');
-    } catch (signOutError) {
-      setError('Your browser session is ending, but server sign-out could not be confirmed. Please retry when connected.');
-      console.error('[auth] Server sign-out failed', signOutError);
-    } finally {
-      await signOut(getFirebaseClientAuth()).catch((signOutError) => {
-        setError(readableAuthError(signOutError));
-      });
-      setIdentity(null);
-      setSessionActive(false);
+      await signOut(auth);
+      setFirebaseUser(null);
       setAdministrator(false);
-      setMember(false);
+      setMembershipRecord(null);
+    } catch (signOutError) {
+      setError(readableAuthError(signOutError));
+    } finally {
       setBusy(false);
     }
   }, [configured]);
 
   const markSessionExpired = useCallback(() => {
-    setSessionActive(false);
     setAdministrator(false);
-    setMember(false);
+    setMembershipRecord(null);
   }, []);
+
+  const identity = useMemo(() => toIdentity(firebaseUser), [firebaseUser]);
+  const sessionActive = Boolean(firebaseUser && firebaseUser.emailVerified);
+  const member = Boolean(membershipRecord && membershipRecord.status === 'Approved');
 
   const value = useMemo<AuthContextValue>(
     () => ({
       configured,
+      authReady,
+      firebaseUser,
       identity,
       administrator,
       member,
+      membershipRecord,
       sessionActive,
       busy,
       error,
@@ -236,7 +228,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       markSessionExpired,
       clearError: () => setError(null),
     }),
-    [administrator, busy, configured, error, identity, markSessionExpired, member, sessionActive, signInWithGoogle, signOutUser],
+    [
+      administrator,
+      authReady,
+      busy,
+      configured,
+      error,
+      firebaseUser,
+      identity,
+      markSessionExpired,
+      member,
+      membershipRecord,
+      sessionActive,
+      signInWithGoogle,
+      signOutUser,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

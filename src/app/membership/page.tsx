@@ -13,7 +13,7 @@ export default function MembershipPage() {
       <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-champagne-gold">FRSIC · Proposed initiative</p>
       <h1 className="mb-5 font-serif text-4xl text-deep-navy sm:text-5xl">Membership</h1>
       <div className="card mb-6 border-l-4 border-l-champagne-gold">
-        <p className="leading-relaxed">The membership application workflow is provided for the proposed FRSIC initiative and requires Firebase Authentication and server-side Firestore configuration to be enabled. Submission does not mean acceptance, membership, institutional approval, or consent to participate in research.</p>
+        <p className="leading-relaxed">The membership application workflow is provided for the proposed FRSIC initiative using verified Google sign-in and secure database storage. Submission does not mean acceptance, membership, institutional approval, or consent to participate in research.</p>
       </div>
       <section className="mb-8 space-y-3">
         <h2 className="font-serif text-2xl text-deep-navy">Before you apply</h2>
