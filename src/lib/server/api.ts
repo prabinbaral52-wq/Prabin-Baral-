@@ -35,7 +35,7 @@ export function isFirebaseInfraError(error: unknown): boolean {
     code === 'auth/invalid-credential' ||
     code === 'auth/project-not-found' ||
     code === 'auth/internal-error' ||
-    /permission[_ ]denied|insufficient permission|could not load the default credentials|unable to detect a project id|firebase admin/i.test(message)
+    /permission[_ ]denied|insufficient permission|could not load the default credentials|unable to detect a project id|firebase admin|failed to parse private key|invalid pem|service account object|credential implementation|private_key|database .* does not exist/i.test(message)
   );
 }
 

@@ -41,8 +41,8 @@ export async function POST(request: Request) {
   try {
     requireSameOrigin(request);
     const body = SessionInputSchema.parse(await readJsonBody(request, 10_000));
-    const firestore = getAdminFirestore();
     const user = await verifyGoogleIdToken(body.idToken);
+    const firestore = getAdminFirestore();
     await consumeRateLimit(firestore, 'session', user.uid, 10, 10 * 60 * 1000);
     const userRef = firestore.collection('users').doc(user.uid);
     await firestore.runTransaction(async (transaction) => {

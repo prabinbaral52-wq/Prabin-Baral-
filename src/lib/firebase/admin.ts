@@ -13,11 +13,32 @@ import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 import { ApiError } from '@/lib/server/api';
 
+function stripQuotes(value: string | undefined): string {
+  if (!value) return '';
+  const trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function normalizePrivateKey(raw: string | undefined): string {
+  return stripQuotes(raw)
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n')
+    .trim();
+}
+
 function getAdminApp(): App {
   const existing = getApps()[0];
   if (existing) return existing;
 
-  const projectId = process.env.FIREBASE_ADMIN_PROJECT_ID?.trim();
+  const projectId = stripQuotes(process.env.FIREBASE_ADMIN_PROJECT_ID);
   if (!projectId) {
     throw new ApiError(
       'Firebase Admin project is not configured. Set FIREBASE_ADMIN_PROJECT_ID in server environment variables.',
@@ -39,27 +60,43 @@ function getAdminApp(): App {
     return initializeApp({ projectId });
   }
 
-  if (process.env.FIREBASE_ADMIN_USE_APPLICATION_DEFAULT === 'true') {
+  if (stripQuotes(process.env.FIREBASE_ADMIN_USE_APPLICATION_DEFAULT).toLowerCase() === 'true') {
     return initializeApp({
       credential: applicationDefault(),
       projectId,
     });
   }
 
-  const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_ADMIN_PRIVATE_KEY?.replace(/\\n/g, '\n');
+  const clientEmail = stripQuotes(process.env.FIREBASE_ADMIN_CLIENT_EMAIL);
+  const privateKey = normalizePrivateKey(process.env.FIREBASE_ADMIN_PRIVATE_KEY);
   if (!clientEmail || !privateKey) {
     throw new ApiError(
-      'Firebase Admin credentials are not configured. Set FIREBASE_ADMIN_USE_APPLICATION_DEFAULT=true (recommended) or service account credentials.',
+      'Firebase Admin credentials are not configured. Set FIREBASE_ADMIN_USE_APPLICATION_DEFAULT=true or valid service account credentials.',
       503,
       'FIREBASE_ADMIN_NOT_CONFIGURED',
     );
   }
 
-  return initializeApp({
-    credential: cert({ projectId, clientEmail, privateKey }),
-    projectId,
-  });
+  if (!privateKey.includes('BEGIN') || !privateKey.includes('PRIVATE KEY')) {
+    throw new ApiError(
+      'FIREBASE_ADMIN_PRIVATE_KEY is not a valid PEM private key. Check the server environment variable formatting.',
+      503,
+      'FIREBASE_ADMIN_INVALID_KEY',
+    );
+  }
+
+  try {
+    return initializeApp({
+      credential: cert({ projectId, clientEmail, privateKey }),
+      projectId,
+    });
+  } catch {
+    throw new ApiError(
+      'Firebase Admin service account credentials could not be parsed. Verify FIREBASE_ADMIN_PROJECT_ID, FIREBASE_ADMIN_CLIENT_EMAIL, and FIREBASE_ADMIN_PRIVATE_KEY.',
+      503,
+      'FIREBASE_ADMIN_INVALID_CREDENTIAL',
+    );
+  }
 }
 
 export function getAdminAuth(): Auth {
@@ -68,7 +105,7 @@ export function getAdminAuth(): Auth {
 
 export function getAdminFirestore(): Firestore {
   const app = getAdminApp();
-  const databaseId = process.env.FIREBASE_DATABASE_ID?.trim();
+  const databaseId = stripQuotes(process.env.FIREBASE_DATABASE_ID);
   return databaseId && databaseId !== '(default)'
     ? getFirestore(app, databaseId)
     : getFirestore(app);

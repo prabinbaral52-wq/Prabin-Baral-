@@ -2,6 +2,7 @@
 const nextConfig = {
   output: 'standalone',
   reactStrictMode: true,
+  serverExternalPackages: ['firebase-admin', '@google-cloud/firestore'],
   images: {
     remotePatterns: [
       {

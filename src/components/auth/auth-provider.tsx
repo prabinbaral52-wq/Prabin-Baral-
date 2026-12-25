@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -69,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionActive, setSessionActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const signingInRef = useRef(false);
 
   useEffect(() => {
     if (!configured) return;
@@ -92,6 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setMember(false);
         return;
       }
+      if (signingInRef.current) return;
 
       void fetch('/api/auth/session', { credentials: 'same-origin' })
         .then(async (response) => {
@@ -134,6 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    signingInRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -150,7 +154,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (response.status === 403 && result?.code === 'ORIGIN_NOT_ALLOWED') {
           throw new Error('Sign-in request origin could not be verified. Refresh the page or open the app in a new tab and try again.');
         }
-        throw new Error(result?.error ?? 'The secure session could not be created.');
+        throw new Error(
+          result?.error ??
+            `The secure session could not be created (HTTP ${response.status}). Check Firebase Admin server configuration and runtime logs.`,
+        );
       }
       const result = (await response.json()) as {
         user: { uid: string; email: string; displayName: string; photoURL: string | null };
@@ -170,7 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else {
         const accessError = (await session.json().catch(() => null)) as { error?: string } | null;
         setSessionActive(false);
-        setError(accessError?.error ?? 'Sign-in succeeded, but session verification could not complete.');
+        setError(accessError?.error ?? `Sign-in succeeded, but session verification could not complete (HTTP ${session.status}).`);
       }
     } catch (signInError) {
       await signOut(getFirebaseClientAuth()).catch(() => undefined);
@@ -179,6 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setMember(false);
       setError(readableAuthError(signInError));
     } finally {
+      signingInRef.current = false;
       setBusy(false);
     }
   }, [configured]);
