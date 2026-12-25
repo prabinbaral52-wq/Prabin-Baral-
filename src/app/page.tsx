@@ -211,14 +211,14 @@ export default function HomePage() {
       {/* FOUNDER */}
       <section className="border-y border-deep-navy/10 bg-ivory">
         <div className="site-container grid gap-8 py-16 sm:py-20 md:grid-cols-[0.65fr_1.35fr] md:items-center md:gap-16">
-          <div className="relative aspect-square w-full max-w-xs overflow-hidden border border-champagne-gold/50 bg-warm-white">
+          <div className="relative flex aspect-square w-full max-w-xs items-end justify-center overflow-hidden border border-champagne-gold/50 bg-warm-white">
             <Image
-              src="/images/founder/prabin-baral-profile.jpg"
+              src="/images/founder/prabin-baral-profile.png"
               alt="Portrait of Prabin Baral"
-              width={640}
-              height={640}
+              width={673}
+              height={673}
               priority
-              className="h-full w-full object-cover"
+              className="h-full w-full object-contain object-bottom"
             />
           </div>
 

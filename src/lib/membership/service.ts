@@ -224,7 +224,7 @@ export async function getAdminDashboard(firestore: Firestore, search = '') {
       for (const document of result.docs) docs.set(document.id, document);
     }
     snapshots = [...docs.values()]
-      .sort((a, b) => b.data().submittedAt.toMillis() - a.data().submittedAt.toMillis())
+      .sort((a, b) => (b.data().submittedAt?.toMillis?.() ?? 0) - (a.data().submittedAt?.toMillis?.() ?? 0))
       .slice(0, 100);
   } else {
     const result = await collection.orderBy('submittedAt', 'desc').limit(100).get();

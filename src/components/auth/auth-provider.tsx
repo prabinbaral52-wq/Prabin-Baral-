@@ -46,6 +46,15 @@ function readableAuthError(error: unknown) {
   if (code === 'auth/popup-blocked') {
     return 'Your browser blocked the sign-in window. Allow pop-ups and try again.';
   }
+  if (code === 'auth/unauthorized-domain') {
+    return 'This site domain is not authorized for Google sign-in yet. Add it under Firebase Authentication → Authorized domains.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Google sign-in is not enabled in Firebase Authentication yet. Enable the Google provider in the Firebase Console.';
+  }
+  if (code === 'auth/configuration-not-found' || code === 'auth/invalid-api-key' || code === 'auth/app-not-authorized') {
+    return 'Firebase client configuration is missing or invalid for this deployment.';
+  }
   if (code === 'auth/network-request-failed') {
     return 'The sign-in service could not be reached. Check your connection and try again.';
   }
@@ -63,8 +72,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!configured) return;
+    let active = true;
     const auth = getFirebaseClientAuth();
-    return onAuthStateChanged(auth, (user) => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (!active) return;
       setIdentity(
         user
           ? {
@@ -84,8 +95,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       void fetch('/api/auth/session', { credentials: 'same-origin' })
         .then(async (response) => {
+          if (!active) return;
           if (!response.ok) {
             setSessionActive(false);
+            setAdministrator(false);
+            setMember(false);
+            if (response.status >= 500) {
+              const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+              setError(payload?.error ?? 'Server sign-in verification is temporarily unavailable.');
+            }
             return;
           }
           const result = (await response.json()) as {
@@ -96,8 +114,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setAdministrator(result.administrator);
           setMember(result.member);
         })
-        .catch(() => setSessionActive(false));
+        .catch(() => {
+          if (!active) return;
+          setSessionActive(false);
+          setAdministrator(false);
+          setMember(false);
+        });
     });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [configured]);
 
   const signInWithGoogle = useCallback(async () => {
@@ -118,24 +146,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({ idToken }),
       });
       if (!response.ok) {
-        const result = (await response.json().catch(() => null)) as { error?: string } | null;
+        const result = (await response.json().catch(() => null)) as { error?: string; code?: string } | null;
+        if (response.status === 403 && result?.code === 'ORIGIN_NOT_ALLOWED') {
+          throw new Error('Sign-in request origin could not be verified. Refresh the page or open the app in a new tab and try again.');
+        }
         throw new Error(result?.error ?? 'The secure session could not be created.');
       }
       const result = (await response.json()) as {
         user: { uid: string; email: string; displayName: string; photoURL: string | null };
       };
       setIdentity(result.user);
-      setSessionActive(true);
       setAdministrator(false);
       setMember(false);
       const session = await fetch('/api/auth/session', { credentials: 'same-origin' });
       if (session.ok) {
         const access = (await session.json()) as { administrator: boolean; member: boolean };
+        setSessionActive(true);
         setAdministrator(access.administrator);
         setMember(access.member);
+      } else if (session.status === 401) {
+        setSessionActive(false);
+        setError('Google sign-in succeeded, but your browser blocked the session cookie in this embedded preview. Open the app in a new tab or allow cookies and try again.');
+      } else {
+        const accessError = (await session.json().catch(() => null)) as { error?: string } | null;
+        setSessionActive(false);
+        setError(accessError?.error ?? 'Sign-in succeeded, but session verification could not complete.');
       }
     } catch (signInError) {
       await signOut(getFirebaseClientAuth()).catch(() => undefined);
+      setSessionActive(false);
+      setAdministrator(false);
+      setMember(false);
       setError(readableAuthError(signInError));
     } finally {
       setBusy(false);

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useAuth } from './auth-provider';
 
-export function AuthControl() {
+export function AuthControl({ showConfigHint = false }: { showConfigHint?: boolean }) {
   const { configured, identity, administrator, member, sessionActive, busy, error, signInWithGoogle, signOut, clearError } = useAuth();
 
   return (
@@ -29,6 +29,11 @@ export function AuthControl() {
         >
           {!configured ? 'Sign-in not configured' : busy ? 'Signing in…' : identity ? 'Re-authenticate with Google' : 'Continue with Google'}
         </button>
+      )}
+      {!configured && showConfigHint && (
+        <span className="w-full text-xs text-charcoal/65">
+          Google sign-in requires Firebase Web App environment settings to be configured for this deployment.
+        </span>
       )}
       {error && (
         <span className="flex w-full items-center gap-2 text-xs text-red-800" role="alert">

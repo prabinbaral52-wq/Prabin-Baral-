@@ -24,9 +24,11 @@ export function ApplicationStatus() {
 
   useEffect(() => {
     if (!sessionActive || !identity) return;
+    let active = true;
     const uid = identity.uid;
-    void fetch('/api/membership/applications')
+    void fetch('/api/membership/applications', { credentials: 'same-origin' })
       .then(async (response) => {
+        if (!active) return;
         if (response.status === 404) {
           setAccountState({ uid, application: null, notFound: true, error: null });
           return;
@@ -36,19 +38,27 @@ export function ApplicationStatus() {
           throw new Error('Your sign-in expired. Sign in again to continue.');
         }
         const result = (await response.json()) as { application?: ApplicationStatusRecord; error?: string };
+        if (!active) return;
         if (!response.ok || !result.application) throw new Error(result.error ?? 'Could not load your application.');
         setAccountState({ uid, application: result.application, notFound: false, error: null });
       })
-      .catch((loadError: unknown) => setAccountState({
-        uid,
-        application: null,
-        notFound: false,
-        error: loadError instanceof Error ? loadError.message : 'Could not load your application.',
-      }));
+      .catch((loadError: unknown) => {
+        if (!active) return;
+        setAccountState({
+          uid,
+          application: null,
+          notFound: false,
+          error: loadError instanceof Error ? loadError.message : 'Could not load your application.',
+        });
+      });
+
+    return () => {
+      active = false;
+    };
   }, [identity, markSessionExpired, sessionActive]);
 
   if (!identity || !sessionActive) {
-    return <section className="card"><p className="mb-4 text-sm">Sign in with the Google account used for your application.</p><AuthControl /></section>;
+    return <section className="card"><p className="mb-4 text-sm">Sign in with the Google account used for your application.</p><AuthControl showConfigHint /></section>;
   }
   const currentAccount = accountState?.uid === identity.uid ? accountState : null;
   if (!currentAccount) return <p role="status">Loading your application…</p>;

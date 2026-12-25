@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { FieldValue } from 'firebase-admin/firestore';
-import { getAdminAuth, getAdminFirestore } from '@/lib/firebase/admin';
-import { apiErrorResponse, privateJson, readJsonBody, requireSameOrigin } from '@/lib/server/api';
+import { getAdminAuth, getAdminEmailAllowlist, getAdminFirestore } from '@/lib/firebase/admin';
+import {
+  apiErrorResponse,
+  getSessionCookieOptions,
+  privateJson,
+  readJsonBody,
+  requireSameOrigin,
+} from '@/lib/server/api';
 import {
   SESSION_COOKIE_NAME,
   SESSION_DURATION_MS,
@@ -20,15 +26,10 @@ const SessionInputSchema = z.object({
 export async function GET(request: Request) {
   try {
     const user = await requireUserRequest(request);
-    const [membership] = await Promise.all([
-      getMembership(getAdminFirestore(), user.uid),
-    ]);
+    const membership = await getMembership(getAdminFirestore(), user.uid);
     return privateJson({
       user,
-      administrator: (process.env.ADMIN_EMAIL_ALLOWLIST ?? '')
-        .split(',')
-        .map((email) => email.trim().toLowerCase())
-        .includes(user.email),
+      administrator: getAdminEmailAllowlist().has(user.email),
       member: Boolean(membership),
     });
   } catch (error) {
@@ -60,13 +61,11 @@ export async function POST(request: Request) {
       expiresIn: SESSION_DURATION_MS,
     });
     const response = privateJson({ user });
-    response.cookies.set(SESSION_COOKIE_NAME, sessionCookie, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: SESSION_DURATION_MS / 1000,
-    });
+    response.cookies.set(
+      SESSION_COOKIE_NAME,
+      sessionCookie,
+      getSessionCookieOptions(request, SESSION_DURATION_MS / 1000),
+    );
     return response;
   } catch (error) {
     return apiErrorResponse(error, 'auth-session');
@@ -77,13 +76,11 @@ export async function DELETE(request: Request) {
   try {
     requireSameOrigin(request);
     const response = privateJson({ signedOut: true });
-    response.cookies.set(SESSION_COOKIE_NAME, '', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 0,
-    });
+    response.cookies.set(
+      SESSION_COOKIE_NAME,
+      '',
+      getSessionCookieOptions(request, 0),
+    );
     return response;
   } catch (error) {
     return apiErrorResponse(error, 'auth-session-delete');

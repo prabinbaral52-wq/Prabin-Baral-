@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getAdminAuth, getAdminEmailAllowlist } from '@/lib/firebase/admin';
-import { ApiError } from './api';
+import { ApiError, isFirebaseInfraError } from './api';
 
 export const SESSION_COOKIE_NAME = '__session';
 export const SESSION_DURATION_MS = 5 * 24 * 60 * 60 * 1000;
@@ -41,6 +41,13 @@ export async function verifyGoogleIdToken(idToken: string): Promise<Authenticate
     return toUser(token);
   } catch (error) {
     if (error instanceof ApiError) throw error;
+    if (isFirebaseInfraError(error)) {
+      throw new ApiError(
+        'Server authentication could not reach Firebase or lacks required IAM permissions.',
+        503,
+        'SERVICE_UNAVAILABLE',
+      );
+    }
     throw new ApiError('Your sign-in has expired. Please sign in again.', 401, 'INVALID_ID_TOKEN');
   }
 }
@@ -52,6 +59,13 @@ export async function verifySessionCookie(sessionCookie: string): Promise<Authen
     return toUser(token);
   } catch (error) {
     if (error instanceof ApiError) throw error;
+    if (isFirebaseInfraError(error)) {
+      throw new ApiError(
+        'Server authentication could not reach Firebase or lacks required IAM permissions.',
+        503,
+        'SERVICE_UNAVAILABLE',
+      );
+    }
     throw new ApiError('Your session has expired. Please sign in again.', 401, 'INVALID_SESSION');
   }
 }
@@ -106,5 +120,40 @@ export async function getPageUser(sessionCookie: string | undefined) {
     return await verifySessionCookie(sessionCookie);
   } catch {
     return null;
+  }
+}
+
+export type PageUserResult =
+  | { status: 'authenticated'; user: AuthenticatedUser }
+  | { status: 'unauthenticated' }
+  | { status: 'unavailable'; message: string };
+
+export async function getPageUserResult(sessionCookie: string | undefined): Promise<PageUserResult> {
+  if (!sessionCookie) return { status: 'unauthenticated' };
+  try {
+    return { status: 'authenticated', user: await verifySessionCookie(sessionCookie) };
+  } catch (error) {
+    if ((error instanceof ApiError && error.status === 503) || isFirebaseInfraError(error)) {
+      return {
+        status: 'unavailable',
+        message: error instanceof ApiError
+          ? error.message
+          : 'Server authentication is temporarily unavailable. Check Firebase Admin configuration and IAM permissions.',
+      };
+    }
+    return { status: 'unauthenticated' };
+  }
+}
+
+export async function getAdminPageUserResult(sessionCookie: string | undefined): Promise<PageUserResult | { status: 'forbidden' }> {
+  const result = await getPageUserResult(sessionCookie);
+  if (result.status !== 'authenticated') return result;
+  try {
+    return { status: 'authenticated', user: requireAdmin(result.user) };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 503) {
+      return { status: 'unavailable', message: error.message };
+    }
+    return { status: 'forbidden' };
   }
 }

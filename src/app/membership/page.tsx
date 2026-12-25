@@ -30,7 +30,7 @@ export default function MembershipPage() {
       </div>
       <div className="card">
         <h2 className="mb-3 font-serif text-xl text-deep-navy">Account</h2>
-        <AuthControl />
+        <AuthControl showConfigHint />
       </div>
     </div>
   );

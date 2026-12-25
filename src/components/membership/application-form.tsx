@@ -33,9 +33,11 @@ export function ApplicationForm() {
 
   useEffect(() => {
     if (!sessionActive || !identity) return;
+    let active = true;
     const uid = identity.uid;
-    void fetch('/api/membership/applications')
+    void fetch('/api/membership/applications', { credentials: 'same-origin' })
       .then(async (response) => {
+        if (!active) return;
         if (response.status === 404) {
           setAccountState({ uid, existing: null, error: null });
           return;
@@ -44,15 +46,26 @@ export function ApplicationForm() {
           markSessionExpired();
           throw new Error('Your sign-in expired. Sign in again to continue.');
         }
-        if (!response.ok) throw new Error('Your application status could not be loaded.');
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+          throw new Error(payload?.error ?? 'Your application status could not be loaded.');
+        }
         const result = (await response.json()) as { application: OwnApplication };
+        if (!active) return;
         setAccountState({ uid, existing: result.application, error: null });
       })
-      .catch((loadError: unknown) => setAccountState({
-        uid,
-        existing: null,
-        error: loadError instanceof Error ? loadError.message : 'Unable to load application status.',
-      }));
+      .catch((loadError: unknown) => {
+        if (!active) return;
+        setAccountState({
+          uid,
+          existing: null,
+          error: loadError instanceof Error ? loadError.message : 'Unable to load application status.',
+        });
+      });
+
+    return () => {
+      active = false;
+    };
   }, [identity, markSessionExpired, sessionActive]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -74,6 +87,7 @@ export function ApplicationForm() {
     try {
       const response = await fetch('/api/membership/applications', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
@@ -97,7 +111,7 @@ export function ApplicationForm() {
       <section className="card">
         <h2 className="mb-3 font-serif text-2xl text-deep-navy">Sign in to apply</h2>
         <p className="mb-4 text-sm leading-relaxed">Use a verified Google account. Your email address is taken from that verified sign-in; it cannot be entered or changed on this form.</p>
-        <AuthControl />
+        <AuthControl showConfigHint />
       </section>
     );
   }
