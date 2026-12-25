@@ -2,81 +2,56 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
+import { AuthFormCard } from '@/components/auth/auth-control';
 import { useAuth } from '@/components/auth/auth-provider';
-import { AuthControl } from '@/components/auth/auth-control';
-import { readableFirestoreError } from '@/lib/firebase/errors';
-import {
-  getOwnApplicationClient,
-  submitApplicationClient,
-  type OwnApplicationRecord,
-} from '@/lib/firebase/firestore-client';
 
-const fields = [
-  { name: 'fullName', label: 'Full name', required: true, maxLength: 100, autoComplete: 'name' },
-  {
-    name: 'academicLevel',
-    label: 'Grade or academic level',
-    required: true,
-    maxLength: 80,
-    autoComplete: 'off',
-  },
-  {
-    name: 'school',
-    label: 'School or college',
-    required: true,
-    maxLength: 120,
-    autoComplete: 'organization',
-  },
-] as const;
+interface ExistingApplication {
+  referenceId: string;
+  status: string;
+}
 
 export function ApplicationForm() {
-  const { authReady, firebaseUser, identity, sessionActive } = useAuth();
-  const [accountState, setAccountState] = useState<{
-    uid: string;
-    existing: OwnApplicationRecord | null;
-    error: string | null;
-  } | null>(null);
+  const { authReady, user } = useAuth();
+  const [checkingExisting, setCheckingExisting] = useState(false);
+  const [existingApp, setExistingApp] = useState<ExistingApplication | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [submittedApplication, setSubmittedApplication] = useState<{
-    uid: string;
-    referenceId: string;
-  } | null>(null);
+  const [referenceId, setReferenceId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!authReady || !sessionActive || !identity) return;
+    if (!authReady || !user) return;
     let active = true;
-    const uid = identity.uid;
-
-    void getOwnApplicationClient(uid)
-      .then((application) => {
-        if (!active) return;
-        setAccountState({ uid, existing: application, error: null });
+    Promise.resolve()
+      .then(() => {
+        if (active) setCheckingExisting(true);
+        return fetch('/api/membership/applications', { method: 'GET', cache: 'no-store' });
       })
-      .catch((loadError: unknown) => {
-        if (!active) return;
-        setAccountState({
-          uid,
-          existing: null,
-          error: readableFirestoreError(loadError, 'Unable to load application status.'),
-        });
+      .then(async (response) => {
+        if (!active || !response.ok) return;
+        const data = (await response.json()) as {
+          application?: ExistingApplication | null;
+        };
+        if (active && data.application) {
+          setExistingApp(data.application);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setCheckingExisting(false);
       });
-
     return () => {
       active = false;
     };
-  }, [authReady, identity, sessionActive]);
+  }, [authReady, user]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!firebaseUser) return;
     setSubmitting(true);
     setError(null);
 
     const form = event.currentTarget;
     const formData = new FormData(form);
     const body = {
-      fullName: String(formData.get('fullName') ?? ''),
       academicLevel: String(formData.get('academicLevel') ?? ''),
       school: String(formData.get('school') ?? ''),
       researchInterests: String(formData.get('researchInterests') ?? ''),
@@ -87,108 +62,154 @@ export function ApplicationForm() {
     };
 
     try {
-      const application = await submitApplicationClient(firebaseUser, body);
-      setSubmittedApplication({ uid: firebaseUser.uid, referenceId: application.referenceId });
-      setAccountState({ uid: firebaseUser.uid, existing: application, error: null });
+      const response = await fetch('/api/membership/applications', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        referenceId?: string;
+        error?: string;
+      };
+      if (!response.ok || !data.referenceId) {
+        setError(data.error || 'The application could not be submitted. Please check your entries.');
+        return;
+      }
+      setReferenceId(data.referenceId);
       form.reset();
-    } catch (submitError) {
-      setError(readableFirestoreError(submitError, 'The application could not be submitted.'));
+    } catch {
+      setError('Network error while submitting your application. Please try again.');
     } finally {
       setSubmitting(false);
     }
   }
 
-  if (!authReady) return <p role="status">Checking your account…</p>;
-
-  if (!identity || !sessionActive) {
+  if (!authReady) {
     return (
       <section className="card">
-        <h2 className="mb-3 font-serif text-2xl text-deep-navy">Sign in to apply</h2>
-        <p className="mb-4 text-sm leading-relaxed">
-          Use a verified Google account. Your email address is taken from that verified sign-in; it cannot be entered or changed on this form.
-        </p>
-        <AuthControl showConfigHint />
+        <p className="text-sm text-charcoal/75">Checking your account session…</p>
       </section>
     );
   }
 
-  const currentAccount = accountState?.uid === identity.uid ? accountState : null;
-  const currentSubmission =
-    submittedApplication?.uid === identity.uid ? submittedApplication : null;
-  if (!currentAccount) return <p role="status">Checking your application status…</p>;
-  if (currentAccount.error) {
+  if (!user) {
     return (
-      <p className="text-sm text-red-800" role="alert">
-        {currentAccount.error}
-      </p>
+      <div className="grid gap-8 lg:grid-cols-2">
+        <section className="card border-l-4 border-l-champagne-gold space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-champagne-gold">
+            Step 1 of 2
+          </p>
+          <h2 className="font-serif text-2xl text-deep-navy">Sign in with Phone &amp; Name</h2>
+          <p className="text-sm leading-relaxed text-charcoal/85">
+            Create an account or sign in using your <strong>Full Name</strong>, <strong>Phone Number</strong>, and a personal <strong>4–6 digit PIN</strong>.
+          </p>
+          <p className="text-sm leading-relaxed text-charcoal/85">
+            Your phone number allows Prabin Baral to follow up or share your membership decision directly on WhatsApp, while your PIN keeps your application private.
+          </p>
+        </section>
+        <section className="card">
+          <AuthFormCard initialTab="register" />
+        </section>
+      </div>
     );
   }
 
-  if (currentSubmission) {
+  if (checkingExisting) {
     return (
-      <section className="card border-l-4 border-l-champagne-gold" aria-live="polite">
-        <h2 className="mb-3 font-serif text-2xl text-deep-navy">Application submitted</h2>
-        <p className="mb-2 text-sm">
-          Reference ID: <strong>{currentSubmission.referenceId}</strong>
-        </p>
-        <p className="mb-4 text-sm">
-          Status: <strong>Submitted</strong>. Submission does not grant membership; an authorized administrator must review it.
-        </p>
-        <Link
-          className="font-medium text-deep-navy underline decoration-champagne-gold underline-offset-4"
-          href="/membership/status"
-        >
-          Track application status
-        </Link>
+      <section className="card">
+        <p className="text-sm text-charcoal/75">Checking existing application records…</p>
       </section>
     );
   }
 
-  if (currentAccount.existing && currentAccount.existing.status !== 'Declined') {
+  if (existingApp) {
     return (
-      <section className="card">
-        <h2 className="mb-3 font-serif text-2xl text-deep-navy">Application already on file</h2>
-        <p className="mb-2 text-sm">
-          Reference ID: <strong>{currentAccount.existing.referenceId}</strong>
+      <section className="card border-l-4 border-l-champagne-gold space-y-3" aria-live="polite">
+        <h2 className="font-serif text-2xl text-deep-navy">Application already on file</h2>
+        <p className="text-sm">
+          Reference ID: <strong>{existingApp.referenceId}</strong>
         </p>
-        <p className="mb-4 text-sm">
-          Status: <strong>{currentAccount.existing.status}</strong>. You can submit another application only after a decline.
+        <p className="text-sm">
+          Current status: <strong>{existingApp.status}</strong>
         </p>
-        <Link
-          className="font-medium text-deep-navy underline decoration-champagne-gold underline-offset-4"
-          href="/membership/status"
-        >
-          Track application status
-        </Link>
+        <div className="flex flex-wrap gap-3 pt-2">
+          <Link className="btn-primary" href="/membership/status">
+            View application status
+          </Link>
+          {existingApp.status === 'Approved' && (
+            <Link className="btn-secondary" href="/member">
+              Open Member Area
+            </Link>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  if (referenceId) {
+    return (
+      <section className="card border-l-4 border-l-champagne-gold space-y-3" aria-live="polite">
+        <h2 className="font-serif text-2xl text-deep-navy">Application submitted</h2>
+        <p className="text-sm">
+          Reference ID: <strong>{referenceId}</strong>
+        </p>
+        <p className="text-sm leading-relaxed text-charcoal/85">
+          Status: <strong>Submitted</strong>. Your application has been sent to Prabin Baral for review. You can check live updates anytime on the status page or expect a WhatsApp follow-up on <strong>{user.phone}</strong>.
+        </p>
+        <div className="flex flex-wrap gap-3 pt-1">
+          <Link className="btn-primary" href="/membership/status">
+            Track status
+          </Link>
+          <Link className="btn-secondary" href="/membership">
+            Back to membership
+          </Link>
+        </div>
       </section>
     );
   }
 
   return (
     <form className="space-y-5" onSubmit={(event) => void submit(event)}>
-      {currentAccount.existing?.status === 'Declined' && (
-        <p className="rounded-md border border-champagne-gold/40 bg-ivory p-4 text-sm">
-          Your previous application was declined. You may submit a new application if you wish.
+      <div className="rounded-md border border-champagne-gold/40 bg-ivory p-4 text-sm">
+        <p className="font-medium text-deep-navy">
+          Applying as: {user.fullName} · {user.phone}
         </p>
-      )}
-      <p className="text-sm text-charcoal/80">
-        Signed in as <strong>{identity.email}</strong>
-      </p>
-      {fields.map((field) => (
-        <div key={field.name}>
-          <label className="mb-1 block text-sm font-medium text-deep-navy" htmlFor={field.name}>
-            {field.label}
-          </label>
-          <input
-            className="w-full rounded-md border border-charcoal/25 bg-white px-3 py-2.5 text-charcoal focus:border-deep-navy"
-            id={field.name}
-            name={field.name}
-            autoComplete={field.autoComplete}
-            maxLength={field.maxLength}
-            required={field.required}
-          />
-        </div>
-      ))}
+        <p className="mt-1 text-xs text-charcoal/75">
+          Your verified account name and phone number are attached automatically.
+        </p>
+      </div>
+
+      <div>
+        <label className="mb-1 block text-sm font-medium text-deep-navy" htmlFor="academicLevel">
+          Grade or academic level
+        </label>
+        <input
+          className="w-full rounded-md border border-charcoal/25 bg-white px-3 py-2.5 text-charcoal focus:border-deep-navy"
+          id="academicLevel"
+          name="academicLevel"
+          type="text"
+          maxLength={80}
+          required
+          placeholder="e.g., Grade 11 / Undergraduate Year 1"
+        />
+      </div>
+
+      <div>
+        <label className="mb-1 block text-sm font-medium text-deep-navy" htmlFor="school">
+          School or college
+        </label>
+        <input
+          className="w-full rounded-md border border-charcoal/25 bg-white px-3 py-2.5 text-charcoal focus:border-deep-navy"
+          id="school"
+          name="school"
+          type="text"
+          autoComplete="organization"
+          maxLength={120}
+          required
+          placeholder="e.g., Vinayak Siddha College"
+        />
+      </div>
+
       <div>
         <label className="mb-1 block text-sm font-medium text-deep-navy" htmlFor="researchInterests">
           Research interests
@@ -204,7 +225,7 @@ export function ApplicationForm() {
       </div>
       <div>
         <label className="mb-1 block text-sm font-medium text-deep-navy" htmlFor="skills">
-          Relevant skills
+          Relevant skills <span className="font-normal text-charcoal/65">(optional)</span>
         </label>
         <textarea
           className="w-full rounded-md border border-charcoal/25 bg-white px-3 py-2.5 text-charcoal"
@@ -255,7 +276,7 @@ export function ApplicationForm() {
         </label>
       </div>
       {error && (
-        <p className="text-sm text-red-800" role="alert">
+        <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
           {error}
         </p>
       )}

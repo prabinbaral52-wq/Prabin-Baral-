@@ -1,29 +1,24 @@
-# Security Specification — FRSIC & Prabin Baral Platform
+# Security Specification — Server-Authoritative Zero-Trust Firestore Model
 
 ## 1. Data Invariants
-1. **Verified Identity**: Every authenticated read/write requires `request.auth != null && request.auth.token.email_verified == true`.
-2. **Admin Privilege**: Admin rights are granted solely to `request.auth.token.email == 'prabinbaral52@gmail.com'` with `email_verified == true` OR a document existing at `/admins/{request.auth.uid}` (never modifiable from clients).
-3. **PII Isolation**:
-   - `/users/{userId}` can only be `get` by `userId` or admin; `list` and `delete` are forbidden.
-   - `/contactMessages/{messageId}` allows strictly validated public `create`, while `get`, `list`, and `update` are restricted to administrators.
-   - `/applications/{applicationId}` allows `get` and `list` only when `resource.data.applicantUid == request.auth.uid` or the caller is an admin.
-4. **One Active Application Per User**: Creating an application requires atomically creating/updating `/applicationControls/{uid}` in the same batch (`getAfter()` / `existsAfter()`). Replacing an existing pointer is only allowed if the previous application has `status == 'Declined'`.
-5. **Strict Workflow & Terminal State Locking**:
-   - Applications start at `Submitted` with `reviewedAt: null`, `reviewedBy: null`. Only admins can transition `Submitted -> Under Review | Approved | Declined` or `Under Review -> Approved | Declined`. `Approved` and `Declined` are terminal.
-   - Contact messages start at `New` with `reviewedAt: null`, `reviewedBy: null`. Only admins can transition `New -> Reviewed | Archived` or `Reviewed -> Archived`. `Archived` is terminal.
-6. **Temporal & Schema Integrity**: Every create/update validates full key allowlists (`hasAll` + `hasOnly`), string length bounds, ID format regexes, `affectedKeys().hasOnly(...)` on updates, and exact `request.time` server timestamps.
-7. **Immutable Audit Logs**: `/auditLogs/{logId}` can only be created/read by admins, with `actorUid == request.auth.uid`, `actorEmail == request.auth.token.email`, and `createdAt == request.time`. Updates and deletes are always denied.
+1. **Zero Client Reads or Writes**: All collections (`users`, `applicationControls`, `applications`, `members`, `contactMessages`, `auditLogs`, `rateLimits`) deny all browser client `read`, `create`, `update`, and `delete` operations unconditionally (`if false;`).
+2. **Server-Side Authentication & PII Isolation**:
+   - Browser clients authenticate via `/api/auth/register` and `/api/auth/login` using Phone Number + Name + 4–6 digit PIN.
+   - PINs are salted and hashed with `crypto.scryptSync` and verified via `crypto.timingSafeEqual`. `pinHash` is never serialized to clients.
+   - Sessions use HMAC-SHA256 signed `HttpOnly` `__session` cookies (`SameSite=None; Secure; Partitioned` over HTTPS) and same-origin checks on state-changing requests.
+3. **Server-Authoritative Approvals & Terminal State Locking**:
+   - Only `/api/telegram/webhook` (authenticated via `X-Telegram-Bot-Api-Secret-Token` with `timingSafeEqual` AND exact `ADMIN_TELEGRAM_CHAT_ID` match) can transition `Submitted` applications to `Approved` or `Declined`.
+   - Once an application reaches `Approved` or `Declined`, further webhook transitions are rejected (terminal state lock).
+4. **Abuse & Brute-Force Mitigation**:
+   - Per-IP and per-phone rate limiting stored in `rateLimits/{keyHash}` inside Firestore transactions.
+   - Hidden honeypot field drops automated spam without polluting Firestore or Telegram.
 
-## 2. The "Dirty Dozen" Attack Payloads (All Must Return PERMISSION_DENIED)
-1. **Unverified Admin Email Spoof**: Caller has `email: "prabinbaral52@gmail.com"` and `email_verified: false` attempting `list /contactMessages`.
-2. **Self-Assigned Admin Role**: Authenticated user creates `/admins/{ownUid}` with `{ "email": "attacker@example.com", "createdAt": "<serverTime>" }`.
-3. **Shadow Field Injection on User Profile**: Authenticated user writes `/users/{ownUid}` with extra ghost field `{ "isAdmin": true }`.
-4. **PII Cross-User Read**: User A attempts `get /users/{userBUid}` or `get /applications/{userBAppId}`.
-5. **Blanket List Query on Applications**: User A executes unscoped `list /applications` without `where('applicantUid', '==', userAUid)`.
-6. **Orphaned Application Without Control Batch**: User A writes `/applications/FRSIC-2026-AABBCCDDEE` alone without updating `/applicationControls/{userAUid}`.
-7. **Duplicate Active Application**: User A with a `Submitted` application attempts to update `/applicationControls/{userAUid}` to point to a second application ID.
-8. **Application Self-Approval**: User A creates or updates `/applications/{ownAppId}` with `{ "status": "Approved" }`.
-9. **Terminal State Reversal**: Admin attempts to update an `Approved` application back to `Declined` or an `Archived` contact message back to `New`.
-10. **Public Read of Contact Messages**: Unauthenticated or standard user attempts `get` or `list` on `/contactMessages`.
-11. **Oversized Contact Payload / Poisoned ID**: Public visitor creates `/contactMessages/bad_id_that_is_not_valid` or sets `message` to a 5000-character string.
-12. **Timestamp Forgery / Audit Log Tampering**: User creates `/applications/...` with client-picked `submittedAt`, or admin attempts `update`/`delete` on `/auditLogs/{logId}`.
+## 2. Attack Payloads (All Must Fail)
+1. Browser SDK attempts `get`, `list`, `create`, `update`, or `delete` on `/users`, `/applications`, `/members`, `/contactMessages`, `/applicationControls`, `/auditLogs`, or `/rateLimits` -> `PERMISSION_DENIED`.
+2. Unauthenticated client requests `GET/POST /api/membership/applications` or `GET /api/membership/member` -> `401 Unauthorized`.
+3. Client passes forged `fullName`, `phone`, or `status: 'Approved'` inside application payload -> rejected by strict Zod schema and overwritten from verified server session.
+4. Attacker brute-forces PIN on `/api/auth/login` -> blocked after 5 failures per phone / 25 per IP (`429 Too Many Requests`).
+5. Attacker posts forged callback to `/api/telegram/webhook` without valid `X-Telegram-Bot-Api-Secret-Token` -> `401 Unauthorized`.
+6. Unlisted Telegram chat ID triggers a callback even with a leaked message -> rejected via `ADMIN_TELEGRAM_CHAT_ID` check.
+7. Attacker attempts cross-site POST to `/api/auth/*`, `/api/contact`, or `/api/membership/*` -> `403 Forbidden Origin`.
+8. Second submission for an already-applied phone account -> `409 Conflict`.

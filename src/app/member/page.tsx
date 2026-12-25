@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { MemberGate } from '@/components/membership/member-gate';
+import { MemberArea } from '@/components/membership/member-area';
 
 export const metadata: Metadata = {
   title: 'Member Area',
@@ -7,5 +7,13 @@ export const metadata: Metadata = {
 };
 
 export default function MemberPage() {
-  return <MemberGate />;
+  return (
+    <div className="site-container max-w-3xl py-12 sm:py-16">
+      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-champagne-gold">
+        FRSIC
+      </p>
+      <h1 className="mb-5 font-serif text-4xl text-deep-navy">Member area</h1>
+      <MemberArea />
+    </div>
+  );
 }

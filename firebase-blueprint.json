@@ -1,82 +1,120 @@
 {
   "entities": {
     "User": {
-      "title": "User Profile",
-      "description": "Private Google-authenticated user profile record keyed by Firebase Auth UID.",
+      "title": "Website User Account",
+      "description": "Phone + Name + scrypt-PIN account managed exclusively by server-side Firebase Admin SDK.",
       "type": "object",
       "properties": {
-        "uid": {
+        "userId": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "description": "Firebase Auth UID matching the document ID."
-        },
-        "email": {
-          "type": "string",
-          "format": "email",
-          "minLength": 3,
-          "maxLength": 254,
-          "description": "Verified email address from Google Sign-In."
-        },
-        "displayName": {
-          "type": "string",
-          "maxLength": 120,
-          "description": "Display name from Google Sign-In."
-        },
-        "photoURL": {
-          "type": "string",
-          "maxLength": 1000,
-          "description": "Optional avatar URL or null."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when the user record was first created."
-        },
-        "lastSignedInAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of the most recent sign-in."
-        }
-      },
-      "required": ["uid", "email", "displayName", "photoURL", "createdAt", "lastSignedInAt"]
-    },
-    "ApplicationControl": {
-      "title": "Application Control Pointer",
-      "description": "Tracks the active or most recent membership application reference ID per user.",
-      "type": "object",
-      "properties": {
-        "currentApplicationId": {
-          "type": "string",
-          "minLength": 21,
-          "maxLength": 32,
-          "pattern": "^FRSIC-[0-9]{4}-[A-F0-9]{10}$",
-          "description": "Reference ID of the user's current membership application."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when the pointer was last updated."
-        }
-      },
-      "required": ["currentApplicationId", "updatedAt"]
-    },
-    "Application": {
-      "title": "Membership Application",
-      "description": "FRSIC membership application submitted by a verified Google account holder.",
-      "type": "object",
-      "properties": {
-        "applicantUid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "description": "Firebase Auth UID of the applicant."
+          "pattern": "^u_[1-9][0-9]{7,14}$",
+          "maxLength": 20,
+          "description": "Deterministic phone-derived user ID."
         },
         "fullName": {
           "type": "string",
           "minLength": 2,
           "maxLength": 100,
-          "description": "Applicant full name."
+          "description": "User full name."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "description": "Normalized E.164 phone number."
+        },
+        "phoneDigits": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 16,
+          "description": "Normalized numeric phone digits for WhatsApp deep links."
+        },
+        "searchName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Lowercase normalized full name."
+        },
+        "pinHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 256,
+          "description": "Salted scrypt hash of user PIN (server-only, never returned to clients)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Account creation timestamp."
+        },
+        "lastSignedInAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last successful PIN authentication timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "fullName",
+        "phone",
+        "phoneDigits",
+        "searchName",
+        "pinHash",
+        "createdAt",
+        "lastSignedInAt"
+      ]
+    },
+    "ApplicationControl": {
+      "title": "Applicant Active Application Index",
+      "description": "Tracks one active membership application per phone-based userId.",
+      "type": "object",
+      "properties": {
+        "activeApplicationId": {
+          "type": "string",
+          "pattern": "^FRSIC-[0-9]{4}-[A-F0-9]{10}$",
+          "maxLength": 32,
+          "description": "Active application document ID."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp."
+        }
+      },
+      "required": ["activeApplicationId", "updatedAt"]
+    },
+    "Application": {
+      "title": "Membership Application",
+      "description": "FRSIC membership application submitted via authenticated server API and reviewed by admin via Telegram webhook.",
+      "type": "object",
+      "properties": {
+        "referenceId": {
+          "type": "string",
+          "pattern": "^FRSIC-[0-9]{4}-[A-F0-9]{10}$",
+          "maxLength": 32,
+          "description": "Application reference ID."
+        },
+        "applicantUserId": {
+          "type": "string",
+          "pattern": "^u_[1-9][0-9]{7,14}$",
+          "maxLength": 20,
+          "description": "Verified applicant userId."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Applicant full name from verified user profile."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "description": "Applicant normalized phone number."
+        },
+        "phoneDigits": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 16,
+          "description": "Applicant normalized digits."
         },
         "academicLevel": {
           "type": "string",
@@ -90,32 +128,25 @@
           "maxLength": 120,
           "description": "Applicant school or college."
         },
-        "email": {
-          "type": "string",
-          "format": "email",
-          "minLength": 3,
-          "maxLength": 254,
-          "description": "Verified email address copied from Firebase Auth token."
-        },
         "searchName": {
           "type": "string",
           "maxLength": 100,
-          "description": "Lowercase normalized full name for admin search."
+          "description": "Lowercase normalized full name."
         },
         "searchSchool": {
           "type": "string",
           "maxLength": 120,
-          "description": "Lowercase normalized school name for admin search."
+          "description": "Lowercase normalized school name."
         },
-        "searchEmail": {
+        "searchPhone": {
           "type": "string",
-          "maxLength": 254,
-          "description": "Lowercase normalized email for admin search."
+          "maxLength": 16,
+          "description": "Normalized phone digits."
         },
         "searchReference": {
           "type": "string",
           "maxLength": 32,
-          "description": "Lowercase normalized reference ID for admin search."
+          "description": "Lowercase normalized reference ID."
         },
         "researchInterests": {
           "type": "string",
@@ -126,7 +157,7 @@
         "skills": {
           "type": "string",
           "maxLength": 1000,
-          "description": "Relevant skills (optional, empty string if omitted)."
+          "description": "Relevant skills."
         },
         "motivation": {
           "type": "string",
@@ -153,33 +184,35 @@
         "status": {
           "type": "string",
           "enum": ["Submitted", "Under Review", "Approved", "Declined"],
-          "description": "Current workflow status of the application."
+          "description": "Application review status."
         },
         "submittedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when the application was submitted."
+          "description": "Server timestamp when submitted."
         },
         "reviewedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp of the latest admin review, or null."
+          "description": "Null on submission; set on Approve/Decline decision."
         },
         "reviewedBy": {
           "type": "string",
           "maxLength": 128,
-          "description": "UID of the administrator who reviewed the application, or null."
+          "description": "Null on submission; set to admin reviewer identifier."
         }
       },
       "required": [
-        "applicantUid",
+        "referenceId",
+        "applicantUserId",
         "fullName",
+        "phone",
+        "phoneDigits",
         "academicLevel",
         "school",
-        "email",
         "searchName",
         "searchSchool",
-        "searchEmail",
+        "searchPhone",
         "searchReference",
         "researchInterests",
         "skills",
@@ -188,53 +221,104 @@
         "privacyNoticeVersion",
         "privacyNoticeAcknowledgedAt",
         "status",
-        "submittedAt",
-        "reviewedAt",
-        "reviewedBy"
+        "submittedAt"
       ]
     },
     "Member": {
-      "title": "Approved Member",
-      "description": "Membership approval record granting access to the private member area.",
+      "title": "Approved FRSIC Member",
+      "description": "Created atomically when an application is Approved via Telegram webhook.",
       "type": "object",
       "properties": {
+        "userId": {
+          "type": "string",
+          "pattern": "^u_[1-9][0-9]{7,14}$",
+          "maxLength": 20,
+          "description": "Member userId."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Member full name."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "description": "Member phone number."
+        },
+        "phoneDigits": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 16,
+          "description": "Member normalized phone digits."
+        },
         "status": {
           "type": "string",
           "enum": ["Approved"],
-          "description": "Membership status."
+          "description": "Approved membership state."
         },
         "applicationReferenceId": {
           "type": "string",
-          "minLength": 21,
-          "maxLength": 32,
           "pattern": "^FRSIC-[0-9]{4}-[A-F0-9]{10}$",
-          "description": "Reference ID of the approved application."
+          "maxLength": 32,
+          "description": "Associated application ID."
         },
         "approvedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when membership was approved."
+          "description": "Approval timestamp."
+        },
+        "approvedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Admin identifier that approved the application."
         }
       },
-      "required": ["status", "applicationReferenceId", "approvedAt"]
+      "required": [
+        "userId",
+        "fullName",
+        "phone",
+        "phoneDigits",
+        "status",
+        "applicationReferenceId",
+        "approvedAt",
+        "approvedBy"
+      ]
     },
     "ContactMessage": {
       "title": "Contact Inquiry",
-      "description": "Public inquiry submitted via the website contact form.",
+      "description": "Inquiry submitted via server API, persisted in Firestore, and forwarded to admin Telegram with WhatsApp reply link.",
       "type": "object",
       "properties": {
+        "referenceId": {
+          "type": "string",
+          "pattern": "^CONTACT-[0-9]{4}-[A-F0-9]{10}$",
+          "maxLength": 34,
+          "description": "Inquiry reference ID."
+        },
         "name": {
           "type": "string",
           "minLength": 2,
           "maxLength": 100,
           "description": "Sender name."
         },
+        "phone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "description": "Normalized E.164 phone number."
+        },
+        "phoneDigits": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 16,
+          "description": "Normalized numeric digits for WhatsApp reply links."
+        },
         "email": {
           "type": "string",
-          "format": "email",
-          "minLength": 3,
           "maxLength": 254,
-          "description": "Sender email address."
+          "description": "Optional sender email address."
         },
         "category": {
           "type": "string",
@@ -258,10 +342,10 @@
           "maxLength": 100,
           "description": "Lowercase normalized sender name."
         },
-        "searchEmail": {
+        "searchPhone": {
           "type": "string",
-          "maxLength": 254,
-          "description": "Lowercase normalized sender email."
+          "maxLength": 16,
+          "description": "Normalized sender phone digits."
         },
         "searchSubject": {
           "type": "string",
@@ -276,7 +360,7 @@
         "status": {
           "type": "string",
           "enum": ["New", "Reviewed", "Archived"],
-          "description": "Workflow review status."
+          "description": "Inquiry triage status."
         },
         "privacyNoticeVersion": {
           "type": "string",
@@ -291,148 +375,120 @@
         "submittedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when the inquiry was submitted."
-        },
-        "reviewedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when last reviewed by an admin, or null."
-        },
-        "reviewedBy": {
-          "type": "string",
-          "maxLength": 128,
-          "description": "UID of the administrator who reviewed the message, or null."
+          "description": "Server timestamp when submitted."
         }
       },
       "required": [
+        "referenceId",
         "name",
-        "email",
+        "phone",
+        "phoneDigits",
         "category",
         "subject",
         "message",
         "searchName",
-        "searchEmail",
+        "searchPhone",
         "searchSubject",
         "searchCategory",
         "status",
         "privacyNoticeVersion",
         "privacyNoticeAcknowledgedAt",
-        "submittedAt",
-        "reviewedAt",
-        "reviewedBy"
+        "submittedAt"
       ]
     },
     "AuditLog": {
-      "title": "Admin Audit Log",
-      "description": "Immutable append-only record of administrative review actions.",
+      "title": "Administrative Audit Log",
+      "description": "Immutable audit trail for Telegram Approve/Decline actions.",
       "type": "object",
       "properties": {
         "action": {
           "type": "string",
-          "enum": ["APPLICATION_REVIEWED", "CONTACT_REVIEWED"],
-          "description": "Administrative action performed."
+          "enum": ["APPLICATION_APPROVED", "APPLICATION_DECLINED"],
+          "description": "Action taken."
         },
         "targetType": {
           "type": "string",
-          "enum": ["application", "contactMessage"],
-          "description": "Type of record reviewed."
+          "enum": ["application"],
+          "description": "Target entity type."
         },
         "targetId": {
           "type": "string",
-          "minLength": 1,
           "maxLength": 64,
-          "description": "Document ID of the reviewed record."
+          "description": "Target document ID."
         },
-        "previousStatus": {
+        "applicantUserId": {
           "type": "string",
-          "minLength": 1,
           "maxLength": 32,
-          "description": "Status before review action."
+          "description": "Applicant user ID."
         },
-        "nextStatus": {
+        "actorId": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 32,
-          "description": "Status after review action."
-        },
-        "actorUid": {
-          "type": "string",
-          "minLength": 1,
           "maxLength": 128,
-          "description": "UID of the administrator performing the action."
+          "description": "Admin Telegram actor label."
         },
-        "actorEmail": {
+        "source": {
           "type": "string",
-          "format": "email",
-          "minLength": 3,
-          "maxLength": 254,
-          "description": "Verified email of the administrator performing the action."
+          "enum": ["telegram-webhook"],
+          "description": "Origin of administrative decision."
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp of the audit log record."
+          "description": "Audit timestamp."
         }
       },
-      "required": [
-        "action",
-        "targetType",
-        "targetId",
-        "previousStatus",
-        "nextStatus",
-        "actorUid",
-        "actorEmail",
-        "createdAt"
-      ]
+      "required": ["action", "targetType", "targetId", "applicantUserId", "actorId", "source", "createdAt"]
     },
-    "Admin": {
-      "title": "Administrator Record",
-      "description": "Server-managed allowlist record granting administrator privileges to a Firebase Auth UID.",
+    "RateLimit": {
+      "title": "Server Rate-Limit Counter",
+      "description": "Fixed-window rate limit counter used by Next.js server routes.",
       "type": "object",
       "properties": {
-        "email": {
-          "type": "string",
-          "format": "email",
-          "maxLength": 254,
-          "description": "Administrator email address."
+        "count": {
+          "type": "number",
+          "description": "Request count inside current window."
         },
-        "createdAt": {
+        "windowStartMs": {
+          "type": "number",
+          "description": "Window start epoch milliseconds."
+        },
+        "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Timestamp when admin access was granted."
+          "description": "Last update timestamp."
         }
       },
-      "required": ["email", "createdAt"]
+      "required": ["count", "windowStartMs", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
-      "description": "Private user profiles keyed by Firebase Auth UID (PII isolated, no list)."
+      "description": "Server-only user accounts keyed by phone-derived userId (client reads/writes denied)."
     },
     "/applicationControls/{userId}": {
       "schema": { "$ref": "#/entities/ApplicationControl" },
-      "description": "Single active membership application pointer per user, synchronized atomically with applications."
+      "description": "Server-only mapping from userId to active application ID (client reads/writes denied)."
     },
     "/applications/{applicationId}": {
       "schema": { "$ref": "#/entities/Application" },
-      "description": "FRSIC membership applications keyed by FRSIC-YYYY-XXXXXXXXXX reference ID."
+      "description": "Server-only membership applications keyed by FRSIC-YYYY-XXXXXXXXXX (client reads/writes denied)."
     },
     "/members/{userId}": {
       "schema": { "$ref": "#/entities/Member" },
-      "description": "Approved FRSIC member records written exclusively by administrators."
+      "description": "Server-only approved member records (client reads/writes denied)."
     },
     "/contactMessages/{messageId}": {
       "schema": { "$ref": "#/entities/ContactMessage" },
-      "description": "Publicly submittable contact inquiries readable and reviewable exclusively by administrators."
+      "description": "Server-only contact inquiries keyed by CONTACT-YYYY-XXXXXXXXXX (client reads/writes denied)."
     },
     "/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
-      "description": "Immutable append-only audit logs created by administrators on review actions."
+      "description": "Server-only immutable audit log records (client reads/writes denied)."
     },
-    "/admins/{userId}": {
-      "schema": { "$ref": "#/entities/Admin" },
-      "description": "Protected administrator lookup table (read own/admin only, client writes denied)."
+    "/rateLimits/{keyHash}": {
+      "schema": { "$ref": "#/entities/RateLimit" },
+      "description": "Server-only brute-force & submission rate-limit counters (client reads/writes denied)."
     }
   }
 }

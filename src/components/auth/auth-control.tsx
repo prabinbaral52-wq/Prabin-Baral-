@@ -1,80 +1,54 @@
 'use client';
 
 import Link from 'next/link';
+import { AuthFormCard } from './auth-form-card';
 import { useAuth } from './auth-provider';
 
-export function AuthControl({ showConfigHint = false }: { showConfigHint?: boolean }) {
-  const {
-    configured,
-    authReady,
-    identity,
-    administrator,
-    member,
-    sessionActive,
-    busy,
-    error,
-    signInWithGoogle,
-    signOut,
-    clearError,
-  } = useAuth();
+export { AuthFormCard };
+
+export function AuthControl() {
+  const { authReady, user, member, busy, openAuthModal, signOut } = useAuth();
 
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm">
       {!authReady ? (
-        <span className="text-xs text-charcoal/60">Checking account…</span>
-      ) : identity && sessionActive ? (
+        <button
+          type="button"
+          onClick={() => openAuthModal('login')}
+          className="rounded-md border border-champagne-gold/50 bg-ivory px-3 py-1.5 font-medium text-deep-navy transition hover:border-deep-navy"
+        >
+          Sign in / Join
+        </button>
+      ) : user ? (
         <>
-          <span className="max-w-40 truncate text-charcoal/80" title={identity.email ?? undefined}>
-            {identity.displayName || identity.email}
+          <span className="font-medium text-deep-navy" title={user.phone}>
+            {user.fullName}
           </span>
-          {administrator && (
-            <Link
-              className="font-medium text-deep-navy underline decoration-champagne-gold underline-offset-4"
-              href="/admin"
-            >
-              Admin
-            </Link>
-          )}
-          {member && (
-            <Link
-              className="font-medium text-deep-navy underline decoration-champagne-gold underline-offset-4"
-              href="/member"
-            >
+          <Link className="nav-link" href="/membership/status">
+            Status
+          </Link>
+          {member?.status === 'Approved' && (
+            <Link className="nav-link" href="/member">
               Member area
             </Link>
           )}
           <button
             type="button"
-            className="rounded border border-champagne-gold px-3 py-1.5 font-medium text-deep-navy hover:bg-ivory disabled:opacity-60"
-            onClick={() => void signOut()}
             disabled={busy}
+            onClick={() => void signOut()}
+            className="rounded-md border border-charcoal/25 px-2.5 py-1 text-xs font-medium text-charcoal transition hover:border-deep-navy hover:text-deep-navy disabled:opacity-60"
           >
-            {busy ? 'Signing out…' : 'Sign out'}
+            Sign out
           </button>
         </>
       ) : (
         <button
           type="button"
-          className="rounded border border-champagne-gold px-3 py-1.5 font-medium text-deep-navy hover:bg-ivory disabled:cursor-not-allowed disabled:opacity-60"
-          onClick={() => void signInWithGoogle()}
-          disabled={!configured || busy}
-          title={!configured ? 'Sign-in configuration is required.' : undefined}
+          onClick={() => openAuthModal('login')}
+          className="rounded-md border border-champagne-gold/60 bg-ivory px-3 py-1.5 font-medium text-deep-navy transition hover:border-deep-navy"
         >
-          {!configured ? 'Sign-in unavailable' : busy ? 'Signing in…' : 'Continue with Google'}
+          Sign in / Join
         </button>
-      )}
-      {!configured && showConfigHint && (
-        <span className="w-full text-xs text-charcoal/65">
-          Google sign-in is temporarily unavailable for this deployment.
-        </span>
-      )}
-      {error && (
-        <span className="flex w-full items-center gap-2 text-xs text-red-800" role="alert">
-          {error}
-          <button type="button" onClick={clearError} className="underline">
-            Dismiss
-          </button>
-        </span>
       )}
     </div>
   );

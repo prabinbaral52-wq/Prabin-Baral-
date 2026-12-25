@@ -6,250 +6,310 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { auth, googleProvider, isFirebaseClientConfigured } from '@/lib/firebase/client';
-import {
-  checkIsAdminClient,
-  getMembershipClient,
-  upsertUserProfileClient,
-  type MemberRecord,
-} from '@/lib/firebase/firestore-client';
+import { AuthFormCard } from './auth-form-card';
 
-interface AuthIdentity {
-  uid: string;
-  email: string | null;
-  displayName: string | null;
-  photoURL: string | null;
-  emailVerified: boolean;
+export interface AuthUser {
+  userId: string;
+  fullName: string;
+  phone: string;
+  phoneDigits: string;
 }
 
+export interface ApprovedMember {
+  userId: string;
+  fullName: string;
+  phone: string;
+  status: 'Approved';
+  applicationReferenceId: string;
+  approvedAt: string | null;
+}
+
+export type AuthModalTab = 'login' | 'register';
+
 interface AuthContextValue {
-  configured: boolean;
   authReady: boolean;
-  firebaseUser: User | null;
-  identity: AuthIdentity | null;
-  administrator: boolean;
-  member: boolean;
-  membershipRecord: MemberRecord | null;
-  sessionActive: boolean;
+  user: AuthUser | null;
+  member: ApprovedMember | null;
   busy: boolean;
   error: string | null;
-  signInWithGoogle: () => Promise<void>;
-  signOut: () => Promise<void>;
-  markSessionExpired: () => void;
+  modalOpen: boolean;
+  modalTab: AuthModalTab;
+  openAuthModal: (tab?: AuthModalTab) => void;
+  closeAuthModal: () => void;
+  setModalTab: (tab: AuthModalTab) => void;
   clearError: () => void;
+  refreshSession: () => Promise<void>;
+  register: (input: {
+    fullName: string;
+    phone: string;
+    pin: string;
+    website?: string;
+  }) => Promise<boolean>;
+  login: (input: { phone: string; pin: string }) => Promise<boolean>;
+  signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function toIdentity(user: User | null): AuthIdentity | null {
-  if (!user) return null;
-  return {
-    uid: user.uid,
-    email: user.email,
-    displayName: user.displayName,
-    photoURL: user.photoURL,
-    emailVerified: user.emailVerified,
-  };
-}
-
-function readableAuthError(error: unknown) {
-  const code =
-    typeof error === 'object' && error && 'code' in error && typeof error.code === 'string'
-      ? error.code
-      : '';
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return 'Google sign-in was cancelled.';
-  }
-  if (code === 'auth/popup-blocked') {
-    return 'Your browser blocked the sign-in window. Allow pop-ups and try again.';
-  }
-  if (code === 'auth/unauthorized-domain') {
-    return 'This site domain is not authorized for Google sign-in yet. Add it to Firebase Authentication authorized domains.';
-  }
-  if (code === 'auth/operation-not-allowed') {
-    return 'Google sign-in is not enabled yet in Firebase Authentication.';
-  }
-  if (
-    code === 'auth/configuration-not-found' ||
-    code === 'auth/invalid-api-key' ||
-    code === 'auth/app-not-authorized'
-  ) {
-    return 'Sign-in configuration is unavailable for this deployment.';
-  }
-  if (code === 'auth/network-request-failed') {
-    return 'The sign-in service could not be reached. Check your connection and try again.';
-  }
-  return error instanceof Error ? error.message : 'Sign-in could not be completed.';
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const configured = isFirebaseClientConfigured();
-  const [authReady, setAuthReady] = useState(!configured);
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [administrator, setAdministrator] = useState(false);
-  const [membershipRecord, setMembershipRecord] = useState<MemberRecord | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [member, setMember] = useState<ApprovedMember | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const signingInRef = useRef(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalTab, setModalTab] = useState<AuthModalTab>('login');
 
-  const loadAccountAccess = useCallback(async (user: User, syncProfile: boolean) => {
-    if (!user.emailVerified) {
-      return { isAdmin: false, membership: null as MemberRecord | null };
+  const refreshSession = useCallback(async () => {
+    try {
+      const response = await fetch('/api/auth/session', {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        setUser(null);
+        setMember(null);
+        return;
+      }
+      const data = (await response.json()) as {
+        authenticated?: boolean;
+        user?: AuthUser | null;
+        member?: ApprovedMember | null;
+      };
+      if (data.authenticated && data.user) {
+        setUser(data.user);
+        setMember(data.member ?? null);
+      } else {
+        setUser(null);
+        setMember(null);
+      }
+    } catch {
+      setUser(null);
+      setMember(null);
+    } finally {
+      setAuthReady(true);
     }
-    if (syncProfile) {
-      await upsertUserProfileClient(user).catch(() => undefined);
-    }
-    const [isAdmin, membership] = await Promise.all([
-      checkIsAdminClient(user).catch(() => false),
-      getMembershipClient(user.uid).catch(() => null),
-    ]);
-    return { isAdmin, membership };
   }, []);
 
   useEffect(() => {
-    if (!configured) return;
     let active = true;
-
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (!active) return;
-      setFirebaseUser(user);
-
-      if (!user) {
-        setAdministrator(false);
-        setMembershipRecord(null);
-        setAuthReady(true);
-        return;
-      }
-
-      if (!user.emailVerified) {
-        setAdministrator(false);
-        setMembershipRecord(null);
-        setAuthReady(true);
-        return;
-      }
-
-      if (signingInRef.current) return;
-
-      void loadAccountAccess(user, false).then(({ isAdmin, membership }) => {
+    fetch('/api/auth/session', { method: 'GET', cache: 'no-store' })
+      .then(async (response) => {
         if (!active) return;
-        setAdministrator(isAdmin);
-        setMembershipRecord(membership);
-        setAuthReady(true);
+        if (!response.ok) {
+          setUser(null);
+          setMember(null);
+          return;
+        }
+        const data = (await response.json()) as {
+          authenticated?: boolean;
+          user?: AuthUser | null;
+          member?: ApprovedMember | null;
+        };
+        if (!active) return;
+        if (data.authenticated && data.user) {
+          setUser(data.user);
+          setMember(data.member ?? null);
+        } else {
+          setUser(null);
+          setMember(null);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setUser(null);
+        setMember(null);
+      })
+      .finally(() => {
+        if (active) setAuthReady(true);
       });
-    });
-
     return () => {
       active = false;
-      unsubscribe();
     };
-  }, [configured, loadAccountAccess]);
-
-  const signInWithGoogle = useCallback(async () => {
-    if (!configured) {
-      setError('Google sign-in is not configured for this site yet.');
-      return;
-    }
-
-    signingInRef.current = true;
-    setBusy(true);
-    setError(null);
-
-    try {
-      const credential = await signInWithPopup(auth, googleProvider);
-      const user = credential.user;
-
-      if (!user.emailVerified || !user.email) {
-        await signOut(auth).catch(() => undefined);
-        throw new Error('Please sign in with a verified Google account.');
-      }
-
-      setFirebaseUser(user);
-      const { isAdmin, membership } = await loadAccountAccess(user, true);
-      setAdministrator(isAdmin);
-      setMembershipRecord(membership);
-      setAuthReady(true);
-    } catch (signInError) {
-      await signOut(auth).catch(() => undefined);
-      setFirebaseUser(null);
-      setAdministrator(false);
-      setMembershipRecord(null);
-      setAuthReady(true);
-      setError(readableAuthError(signInError));
-    } finally {
-      signingInRef.current = false;
-      setBusy(false);
-    }
-  }, [configured, loadAccountAccess]);
-
-  const signOutUser = useCallback(async () => {
-    if (!configured) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await signOut(auth);
-      setFirebaseUser(null);
-      setAdministrator(false);
-      setMembershipRecord(null);
-    } catch (signOutError) {
-      setError(readableAuthError(signOutError));
-    } finally {
-      setBusy(false);
-    }
-  }, [configured]);
-
-  const markSessionExpired = useCallback(() => {
-    setAdministrator(false);
-    setMembershipRecord(null);
   }, []);
 
-  const identity = useMemo(() => toIdentity(firebaseUser), [firebaseUser]);
-  const sessionActive = Boolean(firebaseUser && firebaseUser.emailVerified);
-  const member = Boolean(membershipRecord && membershipRecord.status === 'Approved');
+  const openAuthModal = useCallback((tab: AuthModalTab = 'login') => {
+    setError(null);
+    setModalTab(tab);
+    setModalOpen(true);
+  }, []);
+
+  const closeAuthModal = useCallback(() => {
+    setError(null);
+    setModalOpen(false);
+  }, []);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        closeAuthModal();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [modalOpen, closeAuthModal]);
+
+  const clearError = useCallback(() => setError(null), []);
+
+  const register = useCallback(
+    async (input: { fullName: string; phone: string; pin: string; website?: string }) => {
+      setBusy(true);
+      setError(null);
+      try {
+        const response = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          user?: AuthUser;
+          member?: ApprovedMember | null;
+        };
+        if (!response.ok || !data.user) {
+          setError(data.error || 'Could not create your account. Please try again.');
+          return false;
+        }
+        setUser(data.user);
+        setMember(data.member ?? null);
+        setModalOpen(false);
+        return true;
+      } catch {
+        setError('Network error while creating your account.');
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [],
+  );
+
+  const login = useCallback(async (input: { phone: string; pin: string }) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        user?: AuthUser;
+        member?: ApprovedMember | null;
+      };
+      if (!response.ok || !data.user) {
+        setError(data.error || 'Could not sign in. Please check your phone number and PIN.');
+        return false;
+      }
+      setUser(data.user);
+      setMember(data.member ?? null);
+      setModalOpen(false);
+      return true;
+    } catch {
+      setError('Network error while signing in.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const signOut = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fetch('/api/auth/session', { method: 'DELETE' });
+    } finally {
+      setUser(null);
+      setMember(null);
+      setBusy(false);
+    }
+  }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      configured,
       authReady,
-      firebaseUser,
-      identity,
-      administrator,
+      user,
       member,
-      membershipRecord,
-      sessionActive,
       busy,
       error,
-      signInWithGoogle,
-      signOut: signOutUser,
-      markSessionExpired,
-      clearError: () => setError(null),
+      modalOpen,
+      modalTab,
+      openAuthModal,
+      closeAuthModal,
+      setModalTab,
+      clearError,
+      refreshSession,
+      register,
+      login,
+      signOut,
     }),
     [
-      administrator,
       authReady,
-      busy,
-      configured,
-      error,
-      firebaseUser,
-      identity,
-      markSessionExpired,
+      user,
       member,
-      membershipRecord,
-      sessionActive,
-      signInWithGoogle,
-      signOutUser,
+      busy,
+      error,
+      modalOpen,
+      modalTab,
+      openAuthModal,
+      closeAuthModal,
+      clearError,
+      refreshSession,
+      register,
+      login,
+      signOut,
     ],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      {modalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-deep-navy/50 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="auth-modal-title"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeAuthModal();
+          }}
+        >
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-lg border border-champagne-gold/50 bg-warm-white p-6 shadow-xl">
+            <div className="mb-4 flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-champagne-gold">
+                  FRSIC Account
+                </p>
+                <h2 id="auth-modal-title" className="font-serif text-2xl text-deep-navy">
+                  Phone &amp; Name Access
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={closeAuthModal}
+                aria-label="Close sign in modal"
+                className="rounded px-2 py-1 text-sm font-medium text-charcoal/70 hover:bg-ivory hover:text-deep-navy"
+              >
+                ✕
+              </button>
+            </div>
+            <AuthFormCard key={modalTab} initialTab={modalTab} onSuccess={closeAuthModal} />
+          </div>
+        </div>
+      )}
+    </AuthContext.Provider>
+  );
 }
 
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) throw new Error('useAuth must be used within AuthProvider.');
-  return context;
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth must be used inside AuthProvider.');
+  }
+  return ctx;
 }

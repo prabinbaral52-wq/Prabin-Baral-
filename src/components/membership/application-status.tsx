@@ -2,123 +2,185 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { AuthControl } from '@/components/auth/auth-control';
+import { AuthFormCard } from '@/components/auth/auth-control';
 import { useAuth } from '@/components/auth/auth-provider';
-import { readableFirestoreError } from '@/lib/firebase/errors';
-import {
-  getOwnApplicationClient,
-  type OwnApplicationRecord,
-} from '@/lib/firebase/firestore-client';
+
+interface ApplicationSummary {
+  referenceId: string;
+  fullName: string;
+  phone: string;
+  academicLevel: string;
+  school: string;
+  status: 'Submitted' | 'Under Review' | 'Approved' | 'Declined';
+  submittedAt: string | null;
+  reviewedAt: string | null;
+}
+
+function statusBadgeClasses(status: ApplicationSummary['status']) {
+  switch (status) {
+    case 'Approved':
+      return 'border-emerald-700/30 bg-emerald-50 text-emerald-900';
+    case 'Declined':
+      return 'border-red-700/30 bg-red-50 text-red-900';
+    default:
+      return 'border-champagne-gold/60 bg-ivory text-deep-navy';
+  }
+}
 
 export function ApplicationStatus() {
-  const { authReady, identity, sessionActive } = useAuth();
-  const [accountState, setAccountState] = useState<{
-    uid: string;
-    application: OwnApplicationRecord | null;
-    notFound: boolean;
-    error: string | null;
-  } | null>(null);
+  const { authReady, user, refreshSession } = useAuth();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [application, setApplication] = useState<ApplicationSummary | null>(null);
 
   useEffect(() => {
-    if (!authReady || !sessionActive || !identity) return;
+    if (!authReady || !user) return;
     let active = true;
-    const uid = identity.uid;
-
-    void getOwnApplicationClient(uid)
-      .then((application) => {
-        if (!active) return;
-        setAccountState({
-          uid,
-          application,
-          notFound: application === null,
-          error: null,
-        });
+    Promise.resolve()
+      .then(() => {
+        if (active) {
+          setLoading(true);
+          setError(null);
+        }
+        return fetch('/api/membership/applications', { method: 'GET', cache: 'no-store' });
       })
-      .catch((loadError: unknown) => {
+      .then(async (response) => {
         if (!active) return;
-        setAccountState({
-          uid,
-          application: null,
-          notFound: false,
-          error: readableFirestoreError(loadError, 'Could not load your application.'),
-        });
+        const data = (await response.json().catch(() => ({}))) as {
+          application?: ApplicationSummary | null;
+          error?: string;
+        };
+        if (!response.ok) {
+          setError(data.error || 'Could not load your application status.');
+          return;
+        }
+        setApplication(data.application ?? null);
+        if (data.application?.status === 'Approved') {
+          void refreshSession();
+        }
+      })
+      .catch(() => {
+        if (active) setError('Network error while checking status.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
-
     return () => {
       active = false;
     };
-  }, [authReady, identity, sessionActive]);
+  }, [authReady, user, refreshSession]);
 
-  if (!authReady) return <p role="status">Checking your account…</p>;
-
-  if (!identity || !sessionActive) {
+  if (!authReady) {
     return (
       <section className="card">
-        <p className="mb-4 text-sm">Sign in with the Google account used for your application.</p>
-        <AuthControl showConfigHint />
+        <p className="text-sm text-charcoal/75">Checking your account session…</p>
       </section>
     );
   }
 
-  const currentAccount = accountState?.uid === identity.uid ? accountState : null;
-  if (!currentAccount) return <p role="status">Loading your application…</p>;
-  if (currentAccount.error) {
+  if (!user) {
     return (
-      <p className="text-sm text-red-800" role="alert">
-        {currentAccount.error}
-      </p>
+      <div className="grid gap-8 lg:grid-cols-2">
+        <section className="card border-l-4 border-l-champagne-gold space-y-3">
+          <h2 className="font-serif text-2xl text-deep-navy">Sign in to view your status</h2>
+          <p className="text-sm leading-relaxed text-charcoal/85">
+            Sign in with the <strong>Phone Number</strong> and <strong>4–6 digit PIN</strong> you used when applying to view your live review status.
+          </p>
+        </section>
+        <section className="card">
+          <AuthFormCard initialTab="login" />
+        </section>
+      </div>
     );
   }
-  if (currentAccount.notFound) {
+
+  if (loading) {
     return (
       <section className="card">
-        <p className="mb-4 text-sm">No application is associated with this account.</p>
-        <Link className="font-medium text-deep-navy underline" href="/membership/apply">
-          Start an application
+        <p className="text-sm text-charcoal/75">Loading application record…</p>
+      </section>
+    );
+  }
+
+  if (error) {
+    return (
+      <section className="card border-l-4 border-l-red-700 space-y-3">
+        <h2 className="font-serif text-xl text-deep-navy">Could not load status</h2>
+        <p className="text-sm text-red-800">{error}</p>
+      </section>
+    );
+  }
+
+  if (!application) {
+    return (
+      <section className="card space-y-4">
+        <h2 className="font-serif text-2xl text-deep-navy">No application found</h2>
+        <p className="text-sm leading-relaxed text-charcoal/85">
+          No FRSIC membership application is linked to <strong>{user.phone}</strong> yet.
+        </p>
+        <Link className="btn-primary" href="/membership/apply">
+          Start membership application
         </Link>
       </section>
     );
   }
 
-  const application = currentAccount.application;
-  if (!application) return null;
-
   return (
-    <section className="card">
-      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-champagne-gold">
-        Your application
-      </p>
-      <h2 className="mb-4 font-serif text-2xl text-deep-navy">{application.fullName}</h2>
+    <section className="card border-l-4 border-l-champagne-gold space-y-5" aria-live="polite">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-champagne-gold">
+            Reference ID
+          </p>
+          <h2 className="font-serif text-2xl text-deep-navy">{application.referenceId}</h2>
+        </div>
+        <span
+          className={`rounded-md border px-3 py-1.5 text-sm font-semibold ${statusBadgeClasses(application.status)}`}
+        >
+          {application.status}
+        </span>
+      </div>
+
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         <div>
-          <dt className="font-semibold">Reference ID</dt>
-          <dd>{application.referenceId}</dd>
+          <dt className="text-xs uppercase tracking-wider text-charcoal/65">Applicant</dt>
+          <dd className="font-medium text-deep-navy">{application.fullName}</dd>
         </div>
         <div>
-          <dt className="font-semibold">Status</dt>
-          <dd>{application.status}</dd>
+          <dt className="text-xs uppercase tracking-wider text-charcoal/65">Phone / WhatsApp</dt>
+          <dd className="font-medium text-deep-navy">{application.phone}</dd>
         </div>
         <div>
-          <dt className="font-semibold">Submitted</dt>
-          <dd>
-            {application.submittedAt
-              ? new Date(application.submittedAt).toLocaleString()
-              : 'Processing'}
-          </dd>
+          <dt className="text-xs uppercase tracking-wider text-charcoal/65">Academic level</dt>
+          <dd>{application.academicLevel}</dd>
         </div>
-        {application.reviewedAt && (
-          <div>
-            <dt className="font-semibold">Last reviewed</dt>
-            <dd>{new Date(application.reviewedAt).toLocaleString()}</dd>
-          </div>
-        )}
+        <div>
+          <dt className="text-xs uppercase tracking-wider text-charcoal/65">School / college</dt>
+          <dd>{application.school}</dd>
+        </div>
       </dl>
-      {application.status === 'Approved' && (
-        <p className="mt-5 text-sm">
-          Your membership is approved.{' '}
-          <Link className="font-medium underline" href="/member">
-            Open member area
+
+      {application.status === 'Approved' ? (
+        <div className="rounded-md border border-emerald-700/25 bg-emerald-50 p-4 text-sm text-emerald-950">
+          <p className="font-medium">Your application has been approved.</p>
+          <p className="mt-1">You now have access to the FRSIC Member Area.</p>
+          <div className="mt-3">
+            <Link className="btn-primary" href="/member">
+              Open Member Area
+            </Link>
+          </div>
+        </div>
+      ) : application.status === 'Declined' ? (
+        <p className="text-sm leading-relaxed text-charcoal/85">
+          This application was not approved during the current review cycle. If you have questions, please use the{' '}
+          <Link className="font-medium text-deep-navy underline decoration-champagne-gold underline-offset-4" href="/contact">
+            contact page
           </Link>
+          .
+        </p>
+      ) : (
+        <p className="text-sm leading-relaxed text-charcoal/85">
+          Your application is currently awaiting review by Prabin Baral. Updates appear here automatically and notifications may also be sent via WhatsApp.
         </p>
       )}
     </section>

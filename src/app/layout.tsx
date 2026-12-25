@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { AuthProvider } from '@/components/auth/auth-provider';
 import { AuthControl } from '@/components/auth/auth-control';
+import { AuthProvider } from '@/components/auth/auth-provider';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -9,7 +9,8 @@ export const metadata: Metadata = {
     default: 'Prabin Baral | Student Researcher',
     template: '%s | Prabin Baral',
   },
-  description: 'Personal research website of Prabin Baral, Student Researcher at Vinayak Siddha College, Nepal. Central initiative: Field Research & Scientific Inquiry Club (FRSIC).',
+  description:
+    'Personal research website of Prabin Baral, Student Researcher at Vinayak Siddha College, Nepal. Central initiative: Field Research & Scientific Inquiry Club (FRSIC).',
   keywords: ['Prabin Baral', 'FRSIC', 'Field Research', 'Scientific Inquiry', 'Nepal', 'Student Researcher'],
   verification: {
     google: 'AkWFhKO8NNx2KNsdbq3cZ8vHiil-09H9JeAZxvJ3R4o',
@@ -62,31 +63,46 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-screen flex flex-col">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(personSchema) }}
+        />
         <AuthProvider>
-          <script
-            type="application/ld+json"
-            dangerouslySetInnerHTML={{ __html: JSON.stringify(personSchema) }}
-          />
           <header className="sticky top-0 z-50 border-b border-champagne-gold/30 bg-warm-white/95 backdrop-blur">
-            <nav aria-label="Main navigation" className="site-container flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <nav
+              aria-label="Main navigation"
+              className="site-container flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between"
+            >
               <Link href="/" className="w-fit font-serif text-xl font-semibold text-deep-navy">
                 Prabin Baral
               </Link>
-              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium">
                 {navigation.map((item) => (
                   <Link key={item.href} href={item.href} className="nav-link">
-                  {item.label}
+                    {item.label}
                   </Link>
                 ))}
+                <AuthControl />
               </div>
-              <AuthControl />
             </nav>
           </header>
           <main className="flex-1">{children}</main>
           <footer className="border-t border-champagne-gold/30 bg-ivory mt-auto">
-            <div className="site-container py-8 text-sm text-charcoal/80">
-              <p>&copy; {new Date().getFullYear()} Prabin Baral · Student Researcher</p>
-              <p className="mt-2">Field Research & Scientific Inquiry Club (FRSIC) is a proposed initiative. Formal approval and advisory arrangements are not confirmed.</p>
+            <div className="site-container flex flex-col gap-3 py-8 text-sm text-charcoal/80 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p>&copy; {new Date().getFullYear()} Prabin Baral · Student Researcher</p>
+                <p className="mt-2">
+                  Field Research &amp; Scientific Inquiry Club (FRSIC) is a proposed initiative. Formal approval and advisory arrangements are not confirmed.
+                </p>
+              </div>
+              <div className="flex gap-4 text-xs font-medium">
+                <Link className="nav-link" href="/privacy">
+                  Privacy policy
+                </Link>
+                <Link className="nav-link" href="/admin">
+                  Administration
+                </Link>
+              </div>
             </div>
           </footer>
         </AuthProvider>
